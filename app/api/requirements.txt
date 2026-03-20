@@ -1,0 +1,27 @@
+# FastAPI & Server
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+pydantic>=2.0.0
+
+# LangChain
+langchain>=0.3.0
+langchain-community>=0.3.0
+langchain-openai>=0.2.0
+
+# MySQL (cryptography 用于 MySQL 8.0+ 的 caching_sha2_password 认证)
+pymysql>=1.1.0
+cryptography>=41.0.0
+sqlalchemy>=2.0.0
+
+# Env
+python-dotenv>=1.0.0
+
+# 密码加密
+bcrypt>=4.0.0
+
+# SSE
+sse-starlette>=2.0.0
+
+# 定时任务调度
+apscheduler>=3.10.0

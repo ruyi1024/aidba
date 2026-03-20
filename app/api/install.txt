@@ -1,0 +1,6 @@
+(venv) PS D:\langchain\ai-dba\app\api> python -m venv venv            
+(venv) PS D:\langchain\ai-dba\app\api> .\venv\Scripts\Activate.ps1    
+(venv) PS D:\langchain\ai-dba\app\api> pip install -r requirements.txt
+
+
+

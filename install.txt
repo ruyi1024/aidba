@@ -1,0 +1,15 @@
+一、后端：
+数据库初始化（含 users 表）：
+在 ai_dba 库执行 scripts/users.sql。若 users 表为空，可运行 python seed_admin_user.py 创建初始管理员 admin/admin888。
+
+API服务部署：
+(venv) PS D:\langchain\ai-dba\app\api> python -m venv venv            
+(venv) PS D:\langchain\ai-dba\app\api> .\venv\Scripts\Activate.ps1    
+(venv) PS D:\langchain\ai-dba\app\api> pip install -r requirements.txt
+启动：
+PS D:\langchain\ai-dba\app\api> .\venv\Scripts\Activate.ps1
+(venv) PS D:\langchain\ai-dba\app\api> python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+二、前端UI：
+npm install
+npm run dev
