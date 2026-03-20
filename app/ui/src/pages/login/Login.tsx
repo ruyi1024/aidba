@@ -2,20 +2,33 @@ import {
   Button,
   Input,
   makeStyles,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   Spinner,
   tokens,
 } from '@fluentui/react-components'
-import { ShieldCheckmarkRegular } from '@fluentui/react-icons'
+import { GlobeRegular, ShieldCheckmarkRegular } from '@fluentui/react-icons'
 import { FormEvent, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { useLocale } from '../../contexts/LocaleContext'
 
 const useStyles = makeStyles({
   root: {
+    position: 'relative',
     minHeight: '100vh',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     padding: '24px',
+  },
+  langCorner: {
+    position: 'absolute',
+    top: '16px',
+    right: '16px',
+    zIndex: 2,
   },
   card: {
     width: '100%',
@@ -79,6 +92,7 @@ const useStyles = makeStyles({
 export function Login() {
   const styles = useStyles()
   const { login } = useAuth()
+  const { locale, setLocale, t } = useLocale()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -91,7 +105,7 @@ export function Login() {
     try {
       const result = await login(username, password)
       if (!result.ok) {
-        setError(result.error || '登录失败')
+        setError(result.error || t('login.error'))
       }
     } finally {
       setLoading(false)
@@ -100,24 +114,49 @@ export function Login() {
 
   return (
     <div className={styles.root}>
+      <div className={styles.langCorner}>
+        <Menu>
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              icon={<GlobeRegular />}
+              aria-label={t('language')}
+              title={t('language')}
+            />
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuItem onClick={() => setLocale('en')}>
+                {locale === 'en' ? '✓ ' : ''}
+                {t('language.en')}
+              </MenuItem>
+              <MenuItem onClick={() => setLocale('zh')}>
+                {locale === 'zh' ? '✓ ' : ''}
+                {t('language.zh')}
+              </MenuItem>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
+      </div>
       <div className={styles.card}>
         <div className={styles.header}>
           <div className={styles.icon}>
             <ShieldCheckmarkRegular fontSize={28} />
           </div>
-          <span className={styles.title}>AIDBA 智能工作台</span>
-          <span className={styles.subtitle}>请登录后使用</span>
+          <span className={styles.title}>{t('login.workspaceTitle')}</span>
+          <span className={styles.subtitle}>{t('login.hint')}</span>
         </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
           <div className={styles.field}>
             <label className={styles.label} htmlFor="username">
-              账号
+              {t('login.username')}
             </label>
             <Input
               id="username"
               type="text"
-              placeholder="请输入账号"
+              placeholder={t('login.usernamePlaceholder')}
               value={username}
               onChange={(_, d) => setUsername(d.value)}
               appearance="outline"
@@ -128,12 +167,12 @@ export function Login() {
 
           <div className={styles.field}>
             <label className={styles.label} htmlFor="password">
-              密码
+              {t('login.password')}
             </label>
             <Input
               id="password"
               type="password"
-              placeholder="请输入密码"
+              placeholder={t('login.passwordPlaceholder')}
               value={password}
               onChange={(_, d) => setPassword(d.value)}
               appearance="outline"
@@ -152,7 +191,7 @@ export function Login() {
             disabled={loading}
             icon={loading ? <Spinner size="tiny" /> : undefined}
           >
-            {loading ? '登录中…' : '登录'}
+            {loading ? t('login.loading') : t('login.submit')}
           </Button>
         </form>
       </div>

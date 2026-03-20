@@ -8,9 +8,11 @@ import {
   tokens,
 } from '@fluentui/react-components'
 import { ArrowRightRegular, BotRegular, PersonRegular, DatabaseRegular } from '@fluentui/react-icons'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useLocale } from '../contexts/LocaleContext'
+import { formatMessage } from '../i18n/messages'
 import { sendChat, streamChat, type ChatMessage } from '../services/chatApi'
 import { fetchDatabases } from '../services/databaseApi'
 import {
@@ -24,36 +26,57 @@ import { extractTimePointFromMessage, fetchMetrics } from '../services/metricsAp
 import type { ExecutionResult } from '../types/workbench'
 
 function isMetricsAnalysisRequest(text: string): boolean {
-  const t = text.trim().toLowerCase()
+  const s = text.trim().toLowerCase()
   return (
-    t.includes('监控指标分析') ||
-    t.includes('监控分析') ||
-    t.includes('查询监控数据') ||
-    t.includes('监控数据') ||
-    t.includes('数据库监控分析') ||
-    t.includes('性能趋势') ||
-    t.includes('近10分钟指标') ||
-    t.includes('近 10 分钟指标')
+    s.includes('监控指标分析') ||
+    s.includes('监控分析') ||
+    s.includes('查询监控数据') ||
+    s.includes('监控数据') ||
+    s.includes('数据库监控分析') ||
+    s.includes('性能趋势') ||
+    s.includes('近10分钟指标') ||
+    s.includes('近 10 分钟指标') ||
+    s.includes('metrics analysis') ||
+    s.includes('monitoring analysis') ||
+    s.includes('monitoring metrics') ||
+    s.includes('query monitoring') ||
+    s.includes('monitoring data') ||
+    s.includes('database monitoring') ||
+    s.includes('performance trend') ||
+    s.includes('last 10 minutes') ||
+    s.includes('past 10 minutes') ||
+    s.includes('10 minute metrics') ||
+    s.includes('10-minute metrics')
   )
 }
 
 /** 连接会话分析（合并原活动/等待会话） */
 function isConnectionSessionAnalysisRequest(text: string): boolean {
-  const t = text.trim().toLowerCase()
+  const s = text.trim().toLowerCase()
   if (isMetricsAnalysisRequest(text)) return false
   return (
-    t.includes('连接会话分析') ||
-    t.includes('连接数分析') ||
-    t.includes('会话分析') ||
-    t.includes('活动会话') ||
-    t.includes('活动连接') ||
-    t.includes('活动进程') ||
-    t.includes('非空闲连接') ||
-    t.includes('等待会话') ||
-    t.includes('等待连接') ||
-    t.includes('等待进程') ||
-    (t.includes('连接数') && (t.includes('分析') || t.includes('查看'))) ||
-    (t.includes('会话') && t.includes('连接') && (t.includes('分析') || t.includes('查看')))
+    s.includes('连接会话分析') ||
+    s.includes('连接数分析') ||
+    s.includes('会话分析') ||
+    s.includes('活动会话') ||
+    s.includes('活动连接') ||
+    s.includes('活动进程') ||
+    s.includes('非空闲连接') ||
+    s.includes('等待会话') ||
+    s.includes('等待连接') ||
+    s.includes('等待进程') ||
+    (s.includes('连接数') && (s.includes('分析') || s.includes('查看'))) ||
+    (s.includes('会话') && s.includes('连接') && (s.includes('分析') || s.includes('查看'))) ||
+    s.includes('connection session analysis') ||
+    s.includes('connection analysis') ||
+    s.includes('session analysis') ||
+    s.includes('active sessions') ||
+    s.includes('active connections') ||
+    s.includes('non-idle connections') ||
+    s.includes('waiting sessions') ||
+    s.includes('waiting connections') ||
+    (s.includes('connection') && s.includes('count') && (s.includes('analysis') || s.includes('view'))) ||
+    (s.includes('session') && s.includes('connection') && (s.includes('analysis') || s.includes('view')))
   )
 }
 
@@ -233,19 +256,6 @@ const useStyles = makeStyles({
   },
 })
 
-const QUICK_PROMPTS = [
-  '数据库概览',
-  '连接会话分析',
-  '监控指标分析',
-  'SQL语句优化',
-  '容量管理',
-  '查询表结构',
-  '查询建表语句',
-  '查询数据',
-
-
-]
-
 let messageId = 0
 function nextId() {
   return `msg-${Date.now()}-${++messageId}`
@@ -253,10 +263,11 @@ function nextId() {
 
 /** 判断是否为数据查询意图（查询数据、查数、SELECT 等） */
 function isDataQueryIntent(text: string): boolean {
-  const t = text.trim()
+  const s = text.trim()
   return (
-    /查询数据|查数|执行查询|查一下|SELECT\s/i.test(t) ||
-    /^SELECT\s/i.test(t)
+    /查询数据|查数|执行查询|查一下|SELECT\s/i.test(s) ||
+    /^SELECT\s/i.test(s) ||
+    /query data|run query|execute query|fetch data|get rows/i.test(s)
   )
 }
 
@@ -322,6 +333,21 @@ function tryParseData(content: string): ExecutionResult[] {
 
 export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
   const classes = useStyles()
+  const { t } = useLocale()
+  const quickPrompts = useMemo(
+    () =>
+      [
+        t('chat.quick.dbOverview'),
+        t('chat.quick.connectionSession'),
+        t('chat.quick.metrics'),
+        t('chat.quick.sqlOptimize'),
+        t('chat.quick.capacity'),
+        t('chat.quick.tableStructure'),
+        t('chat.quick.showCreateTable'),
+        t('chat.quick.queryData'),
+      ] as const,
+    [t]
+  )
   const [messages, setMessages] = useState<DisplayMessage[]>([])
   const [inputValue, setInputValue] = useState('')
   const [sending, setSending] = useState(false)
@@ -355,8 +381,10 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
       .then((list) => {
         setDatasources(list)
       })
-      .catch((e) => setDatasourceError(e instanceof Error ? e.message : '加载数据源失败'))
-  }, [])
+      .catch((e) =>
+        setDatasourceError(e instanceof Error ? e.message : t('chat.loadDatasourceFailed'))
+      )
+  }, [t])
 
   const filteredDatasources = datasources.filter(
     (d) => (d.datasourceType ?? 'mysql').toLowerCase() === selectedType.toLowerCase()
@@ -396,9 +424,9 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
       .catch((e: unknown) => {
         setDatabases([])
         setSelectedDatabase(null)
-        setDatabaseError(e instanceof Error ? e.message : '加载数据库列表失败')
+        setDatabaseError(e instanceof Error ? e.message : t('chat.loadDatabasesFailed'))
       })
-  }, [selectedDatasource])
+  }, [selectedDatasource, t])
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -416,11 +444,11 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
     const text = (overrideText ?? inputValue).trim()
     if (!text || sending) return
     if (!selectedDatasource) {
-      setStreamError('执行 SQL 或数据库相关功能前请先选择数据源')
+      setStreamError(t('chat.errNeedDatasource'))
       return
     }
     if (!selectedDatabase) {
-      setStreamError('执行 SQL 或数据库相关功能前请先选择数据库')
+      setStreamError(t('chat.errNeedDatabase'))
       return
     }
 
@@ -539,7 +567,9 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
                 m.id === assistantId
                   ? {
                       ...m,
-                      content: m.content || `请求失败：${err.message}。正在尝试非流式请求…`,
+                      content:
+                        m.content ||
+                        formatMessage(t('chat.streamFailedFallback'), { message: err.message }),
                       isStreaming: false,
                     }
                   : m
@@ -594,7 +624,9 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
                     m.id === assistantId
                       ? {
                           ...m,
-                          content: `${m.content}\n\n错误：${e instanceof Error ? e.message : String(e)}`,
+                          content: `${m.content}\n\n${t('chat.errorPrefix')}${
+                            e instanceof Error ? e.message : String(e)
+                          }`,
                           isStreaming: false,
                         }
                       : m
@@ -626,14 +658,24 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
           m.id === assistantId
             ? {
                 ...m,
-                content: `错误：${e instanceof Error ? e.message : String(e)}`,
+                content: `${t('chat.errorPrefix')}${e instanceof Error ? e.message : String(e)}`,
                 isStreaming: false,
               }
             : m
         )
       )
     }
-  }, [inputValue, messages, sending, selectedDatasource, selectedDatabase, datasourceWithDb, onDataUpdate, onStatusChange])
+  }, [
+    inputValue,
+    messages,
+    sending,
+    selectedDatasource,
+    selectedDatabase,
+    datasourceWithDb,
+    onDataUpdate,
+    onStatusChange,
+    t,
+  ])
 
   // Update data panel when streaming completes - use effect to capture final content
   const lastAssistantRef = useRef<string>('')
@@ -647,7 +689,7 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
 
   return (
     <div className={classes.panel}>
-      <div className={classes.header}>AI 对话</div>
+      <div className={classes.header}>{t('chat.title')}</div>
       <div className={classes.messages}>
         {messages.length === 0 && (
           <div
@@ -658,8 +700,9 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
               padding: '24px 16px',
             }}
           >
-            输入您的问题或指令，例如：<br />
-            「查询数据库状态」「执行 SQL」「分析性能」「表结构检查」
+            {t('chat.empty.line1')}
+            <br />
+            {t('chat.empty.line2')}
           </div>
         )}
         {messages.map((m, idx) => {
@@ -671,8 +714,8 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
           const hideTableInChat = isDataQueryAssistant && (m.isStreaming || hasTableOnly)
           const displayContent = hideTableInChat
             ? m.isStreaming
-              ? '正在查询…'
-              : '查询完成，结果已显示在右侧'
+              ? t('chat.querying')
+              : t('chat.queryDone')
             : m.content
           return (
             <div key={m.id} className={classes.message}>
@@ -729,10 +772,10 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
         <div ref={messagesEndRef} />
       </div>
       <div className={classes.datasourceRow}>
-        <span className={classes.datasourceLabel}>类型</span>
+        <span className={classes.datasourceLabel}>{t('chat.type')}</span>
         <Dropdown
           className={classes.typeSelect}
-          placeholder="选择类型"
+          placeholder={t('chat.selectType')}
           value={types.find((t) => t.code === selectedType)?.name ?? selectedType}
           selectedOptions={[selectedType]}
           onOptionSelect={(_, data) => {
@@ -742,19 +785,19 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
           disabled={types.length === 0}
           appearance="outline"
         >
-          {types.map((t) => (
-            <Option key={t.code} value={t.code} text={t.name}>
-              {t.name}
+          {types.map((tp) => (
+            <Option key={tp.code} value={tp.code} text={tp.name}>
+              {tp.name}
             </Option>
           ))}
         </Dropdown>
         <span className={classes.datasourceLabel} style={{ marginLeft: 8 }}>
           <DatabaseRegular />
-          数据源
+          {t('chat.datasource')}
         </span>
         <Dropdown
           className={classes.datasourceSelect}
-          placeholder={datasourceError || '请选择数据源'}
+          placeholder={datasourceError || t('chat.selectDatasource')}
           value={
             selectedDatasource
               ? `${selectedDatasource.name} (${selectedDatasource.host}:${selectedDatasource.port})`
@@ -791,11 +834,14 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
           })}
         </Dropdown>
         <span className={classes.datasourceLabel} style={{ marginLeft: 8 }}>
-          数据库
+          {t('chat.database')}
         </span>
         <Dropdown
           className={classes.databaseSelect}
-          placeholder={databaseError || (selectedDatasource ? '请选择数据库' : '先选数据源')}
+          placeholder={
+            databaseError ||
+            (selectedDatasource ? t('chat.selectDatabase') : t('chat.selectDatasourceFirst'))
+          }
           value={selectedDatabase ?? ''}
           selectedOptions={selectedDatabase ? [selectedDatabase] : []}
           onOptionSelect={(_, data) => {
@@ -814,7 +860,7 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
         </Dropdown>
       </div>
       <div className={classes.quickPromptsRow}>
-        {QUICK_PROMPTS.map((prompt) => (
+        {quickPrompts.map((prompt) => (
           <Button
             key={prompt}
             className={classes.quickPromptBtn}
@@ -830,7 +876,7 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
       <div className={classes.inputRow}>
         <Textarea
           className={classes.input}
-          placeholder="输入消息…"
+          placeholder={t('chat.inputPlaceholder')}
           value={inputValue}
           onChange={(_, d) => setInputValue(d.value)}
           onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
@@ -845,7 +891,7 @@ export function ChatPanel({ onDataUpdate, onStatusChange }: ChatPanelProps) {
           onClick={() => handleSend()}
           disabled={sending || !inputValue.trim() || !selectedDatasource}
         >
-          发送
+          {t('chat.send')}
         </Button>
       </div>
     </div>

@@ -11,6 +11,8 @@ import { RocketRegular, TableRegular } from '@fluentui/react-icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useLocale } from '../../contexts/LocaleContext'
+import { formatMessage } from '../../i18n/messages'
 import {
   parseSqlPerfMetaFromText,
   streamSqlPerformance,
@@ -165,7 +167,7 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground1,
     color: tokens.colorBrandForeground1,
     fontWeight: 600,
-    borderColor: tokens.colorNeutralStroke2,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
     borderBottom: `3px solid ${tokens.colorBrandStroke1}`,
     boxShadow: '0 -1px 2px rgba(0,0,0,0.04)',
     '&:hover': {
@@ -261,8 +263,9 @@ const useStyles = makeStyles({
   },
 })
 
-/** 0～10 分半圆仪表盘（10 为优秀） */
+/** Semi-circle gauge 010 (10 = best) */
 function SqlPerfScoreGauge({ score }: { score: number | null }) {
+  const { t } = useLocale()
   const cx = 110
   const cy = 102
   const r = 78
@@ -270,7 +273,7 @@ function SqlPerfScoreGauge({ score }: { score: number | null }) {
     return (
       <svg width={220} height={120} viewBox="0 0 220 120" aria-hidden>
         <text x={cx} y={cy} textAnchor="middle" fill="#605e5c" fontSize={13}>
-          分析完成后显示评分
+          {t('sqlPerf.gauge.empty')}
         </text>
       </svg>
     )
@@ -280,9 +283,22 @@ function SqlPerfScoreGauge({ score }: { score: number | null }) {
   const nx = cx + Math.cos(angle) * (r - 12)
   const ny = cy - Math.sin(angle) * (r - 12)
   const label =
-    clamped >= 9 ? '优秀' : clamped >= 7 ? '良好' : clamped >= 5 ? '一般' : clamped >= 3 ? '偏差' : '较差'
+    clamped >= 9
+      ? t('sqlPerf.gauge.excellent')
+      : clamped >= 7
+        ? t('sqlPerf.gauge.good')
+        : clamped >= 5
+          ? t('sqlPerf.gauge.fair')
+          : clamped >= 3
+            ? t('sqlPerf.gauge.belowAvg')
+            : t('sqlPerf.gauge.poor')
   return (
-    <svg width={220} height={130} viewBox="0 0 220 130" aria-label={`SQL 性能评分 ${clamped} 分`}>
+    <svg
+      width={220}
+      height={130}
+      viewBox="0 0 220 130"
+      aria-label={formatMessage(t('sqlPerf.gauge.aria'), { score: String(clamped) })}
+    >
       <defs>
         <linearGradient id="sqlPerfArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="#c50f1f" />
@@ -297,13 +313,13 @@ function SqlPerfScoreGauge({ score }: { score: number | null }) {
         strokeWidth={14}
         strokeLinecap="round"
       />
-      {[0, 2, 4, 6, 8, 10].map((t) => {
-        const a = Math.PI - (t / 10) * Math.PI
+      {[0, 2, 4, 6, 8, 10].map((mark) => {
+        const a = Math.PI - (mark / 10) * Math.PI
         const x1 = cx + Math.cos(a) * (r - 4)
         const y1 = cy - Math.sin(a) * (r - 4)
         const x2 = cx + Math.cos(a) * (r + 4)
         const y2 = cy - Math.sin(a) * (r + 4)
-        return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#edebe9" strokeWidth={2} />
+        return <line key={mark} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#edebe9" strokeWidth={2} />
       })}
       <line x1={cx} y1={cy} x2={nx} y2={ny} stroke="#323130" strokeWidth={3} strokeLinecap="round" />
       <circle cx={cx} cy={cy} r={7} fill="#323130" />
@@ -323,6 +339,7 @@ function SqlPerfScoreGauge({ score }: { score: number | null }) {
 
 export default function SqlPerformanceAnalysis() {
   const styles = useStyles()
+  const { t, locale } = useLocale()
   const [activeTab, setActiveTab] = useState<TabId>('analysis')
   const [datasources, setDatasources] = useState<DatasourceType[]>([])
   const [selectedDatasource, setSelectedDatasource] = useState<DatasourceType | null>(null)
@@ -349,8 +366,10 @@ export default function SqlPerformanceAnalysis() {
           setSelectedDatasource(list[0])
         }
       })
-      .catch((e) => setDatasourceError(e instanceof Error ? e.message : '加载数据源失败'))
-  }, [])
+      .catch((e) =>
+        setDatasourceError(e instanceof Error ? e.message : t('sqlPerf.loadDatasourceFailed'))
+      )
+  }, [t])
 
   useEffect(() => {
     if (!selectedDatasource) {
@@ -368,18 +387,18 @@ export default function SqlPerformanceAnalysis() {
       .catch((e: unknown) => {
         setDatabases([])
         setSelectedDatabase(null)
-        setDatabaseError(e instanceof Error ? e.message : '加载数据库列表失败')
+        setDatabaseError(e instanceof Error ? e.message : t('sqlPerf.loadDatabasesFailed'))
       })
-  }, [selectedDatasource])
+  }, [selectedDatasource, t])
 
   const loadLogRecords = useCallback(() => {
     setLogError(undefined)
     setLogLoading(true)
     fetchSqlPerformanceRecords(100)
       .then(setLogRecords)
-      .catch((e) => setLogError(e instanceof Error ? e.message : '加载日志失败'))
+      .catch((e) => setLogError(e instanceof Error ? e.message : t('sqlPerf.loadLogFailed')))
       .finally(() => setLogLoading(false))
-  }, [])
+  }, [t])
 
   useEffect(() => {
     if (activeTab === 'log') {
@@ -390,15 +409,15 @@ export default function SqlPerformanceAnalysis() {
   const handleAnalyze = useCallback(() => {
     const sqlTrimmed = sql.trim()
     if (!sqlTrimmed) {
-      setError('请输入 SQL 语句')
+      setError(t('sqlPerf.err.sqlRequired'))
       return
     }
     if (!selectedDatasource) {
-      setError('请选择实例')
+      setError(t('sqlPerf.err.instanceRequired'))
       return
     }
     if (!selectedDatabase) {
-      setError('请选择数据库')
+      setError(t('sqlPerf.err.databaseRequired'))
       return
     }
 
@@ -446,9 +465,11 @@ export default function SqlPerformanceAnalysis() {
         },
       },
       abortRef,
-      true
+      true,
+      3,
+      locale
     )
-  }, [sql, selectedDatasource, selectedDatabase])
+  }, [sql, selectedDatasource, selectedDatabase, t, locale])
 
   return (
     <div className={styles.root}>
@@ -459,7 +480,7 @@ export default function SqlPerformanceAnalysis() {
           onClick={() => setActiveTab('analysis')}
         >
           <RocketRegular style={{ marginRight: 8, verticalAlign: 'middle' }} />
-          AI SQL性能分析
+          {t('sqlPerf.tab.analysis')}
         </button>
         <button
           type="button"
@@ -467,7 +488,7 @@ export default function SqlPerformanceAnalysis() {
           onClick={() => setActiveTab('log')}
         >
           <TableRegular style={{ marginRight: 8, verticalAlign: 'middle' }} />
-          AISQL分析日志
+          {t('sqlPerf.tab.log')}
         </button>
       </div>
 
@@ -475,7 +496,7 @@ export default function SqlPerformanceAnalysis() {
         <>
           <div className={styles.toolbar}>
             <Dropdown
-              placeholder="选择实例"
+              placeholder={t('sqlPerf.selectInstance')}
               value={
                 selectedDatasource
                   ? `${selectedDatasource.name} (${selectedDatasource.host}:${selectedDatasource.port})`
@@ -507,7 +528,9 @@ export default function SqlPerformanceAnalysis() {
           })}
         </Dropdown>
         <Dropdown
-          placeholder={selectedDatasource ? '请选择数据库' : '先选实例'}
+          placeholder={
+            selectedDatasource ? t('sqlPerf.selectDatabase') : t('sqlPerf.selectInstanceFirst')
+          }
           value={selectedDatabase ?? ''}
           selectedOptions={selectedDatabase ? [selectedDatabase] : []}
           className={styles.selector}
@@ -526,7 +549,7 @@ export default function SqlPerformanceAnalysis() {
 
       <div className={styles.sqlArea}>
         <Textarea
-          placeholder="请输入 SQL 语句，例如：&#10;SELECT * FROM users WHERE id = 1&#10;SELECT a.*, b.name FROM orders a LEFT JOIN users b ON a.user_id = b.id"
+          placeholder={t('sqlPerf.sqlPlaceholder')}
           value={sql}
           onChange={(_, d) => setSql(d.value)}
           resize="vertical"
@@ -541,7 +564,7 @@ export default function SqlPerformanceAnalysis() {
           onClick={handleAnalyze}
           disabled={loading}
         >
-          AI 性能分析
+          {t('sqlPerf.analyze')}
         </Button>
         {error && <span className={styles.error}>{error}</span>}
       </div>
@@ -564,20 +587,20 @@ export default function SqlPerformanceAnalysis() {
               <span className={styles.placeholder}>
                 {loading
                   ? progressLog.length > 0
-                    ? '分析进行中…'
-                    : '正在分析中，请稍候…'
-                  : '左侧显示综合分析与优化建议'}
+                    ? t('sqlPerf.placeholder.progressWithLog')
+                    : t('sqlPerf.placeholder.analyzing')
+                  : t('sqlPerf.placeholder.idle')}
               </span>
             )}
           </div>
         </div>
         <aside className={styles.sideColumn}>
-          <h3 className={styles.sideTitle}>SQL 性能评级</h3>
+          <h3 className={styles.sideTitle}>{t('sqlPerf.side.ratingTitle')}</h3>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <SqlPerfScoreGauge score={sqlPerfMeta.score} />
           </div>
-          <p className={styles.scoreLabel}>0～10 分，10 分为优秀（基于执行计划、体量与索引综合评估）</p>
-          <h3 className={styles.sideTitle}>主要问题</h3>
+          <p className={styles.scoreLabel}>{t('sqlPerf.side.scoreHint')}</p>
+          <h3 className={styles.sideTitle}>{t('sqlPerf.side.issuesTitle')}</h3>
           {sqlPerfMeta.issues.length > 0 ? (
             <ul className={styles.issueList}>
               {sqlPerfMeta.issues.map((issue, i) => (
@@ -588,7 +611,11 @@ export default function SqlPerformanceAnalysis() {
             </ul>
           ) : (
             <span className={styles.placeholder} style={{ fontSize: '13px' }}>
-              {loading ? '生成中…' : sqlPerfMeta.score !== null ? '模型未单独列出问题条目' : '暂无'}
+              {loading
+                ? t('sqlPerf.side.generating')
+                : sqlPerfMeta.score !== null
+                  ? t('sqlPerf.side.noIssuesFromModel')
+                  : t('sqlPerf.side.none')}
             </span>
           )}
         </aside>
@@ -600,23 +627,23 @@ export default function SqlPerformanceAnalysis() {
         <div className={styles.resultArea}>
           {logLoading ? (
             <div className={styles.placeholder}>
-              <Spinner size="small" /> 加载中…
+              <Spinner size="small" /> {t('sqlPerf.log.loading')}
             </div>
           ) : logError ? (
             <span className={styles.error}>{logError}</span>
           ) : logRecords.length === 0 ? (
-            <div className={styles.logEmpty}>暂无 SQL 性能分析记录</div>
+            <div className={styles.logEmpty}>{t('sqlPerf.log.empty')}</div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className={styles.logTable}>
                 <thead>
                   <tr>
                     <th className={styles.logTableTh}>ID</th>
-                    <th className={styles.logTableTh}>实例</th>
-                    <th className={styles.logTableTh}>数据库</th>
+                    <th className={styles.logTableTh}>{t('sqlPerf.log.col.instance')}</th>
+                    <th className={styles.logTableTh}>{t('sqlPerf.log.col.database')}</th>
                     <th className={styles.logTableTh}>SQL</th>
-                    <th className={styles.logTableTh}>分析结果</th>
-                    <th className={styles.logTableTh}>时间</th>
+                    <th className={styles.logTableTh}>{t('sqlPerf.log.col.result')}</th>
+                    <th className={styles.logTableTh}>{t('sqlPerf.log.col.time')}</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -2,6 +2,7 @@ import { Button, makeStyles, tokens } from '@fluentui/react-components'
 import { PanelRightExpandRegular } from '@fluentui/react-icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChatPanel } from '../../components/ChatPanel'
+import { useLocale } from '../../contexts/LocaleContext'
 import { DataStatusPanel } from '../../components/DataStatusPanel'
 import type { ExecutionResult, WorkbenchStatus } from '../../types/workbench'
 
@@ -63,6 +64,7 @@ const useStyles = makeStyles({
 
 export default function Workbench() {
   const classes = useStyles()
+  const { t } = useLocale()
   const [status, setStatus] = useState<WorkbenchStatus>('idle')
   const [results, setResults] = useState<ExecutionResult[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -146,7 +148,7 @@ export default function Workbench() {
           <div
             className={classes.resizer}
             role="separator"
-            aria-label="调整左右面板宽度"
+            aria-label={t('workbench.resizeSplit')}
             onMouseDown={() => setIsDragging(true)}
           />
           <div className={classes.right} style={{ flex: '1 1 0', minWidth: MIN_RIGHT }}>

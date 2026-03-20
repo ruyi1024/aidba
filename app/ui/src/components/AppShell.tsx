@@ -2,11 +2,17 @@ import {
   Button,
   Input,
   makeStyles,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   mergeClasses,
   tokens,
 } from '@fluentui/react-components'
 import {
   ChatRegular,
+  GlobeRegular,
   PanelLeftContractRegular,
   PanelLeftExpandRegular,
   PersonCircleRegular,
@@ -19,6 +25,8 @@ import {
   WeatherSunnyRegular,
 } from '@fluentui/react-icons'
 import { PropsWithChildren, useEffect, useState } from 'react'
+import { useLocale } from '../contexts/LocaleContext'
+import type { MessageKey } from '../i18n/messages'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import type { ThemeMode } from '../theme'
@@ -375,6 +383,7 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
   const location = useLocation()
   const navigate = useNavigate()
   const { logout, username, isAdmin } = useAuth()
+  const { locale, setLocale, t } = useLocale()
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_KEY) === 'true'
@@ -391,16 +400,26 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
     }
   }, [collapsed])
 
-  const pageTitleMap: Record<string, string> = {
-    '/': 'AIDBA 智能工作台',
-    '/workbench': 'AIDBA 智能工作台',
-    //'/ai-query-data': 'AI 查询数据',
-    '/sql-performance': 'AI SQL 性能分析',
-    '/settings': '配置',
-    '/files': '文档库',
-    '/review': '智能审阅',
+  const pageTitleKey: Record<string, MessageKey> = {
+    '/': 'page.title.home',
+    '/workbench': 'page.title.home',
+    '/sql-performance': 'page.title.sqlPerformance',
+    '/settings': 'page.title.settings',
+    '/files': 'page.title.files',
+    '/review': 'page.title.review',
+    '/inspection': 'page.title.inspection',
   }
-  const pageTitle = pageTitleMap[location.pathname] ?? 'AIDBA 智能工作台'
+  const pageTitle = t(pageTitleKey[location.pathname] ?? 'page.title.home')
+
+  const breadcrumbKey: Record<string, MessageKey> = {
+    '/review': 'page.breadcrumb.review',
+    '/ai-query-data': 'page.breadcrumb.aiQuery',
+    '/sql-performance': 'page.breadcrumb.sqlPerformance',
+    '/settings': 'page.breadcrumb.settings',
+    '/files': 'page.breadcrumb.files',
+    '/inspection': 'page.breadcrumb.inspection',
+  }
+  const breadcrumbLabel = t(breadcrumbKey[location.pathname] ?? 'page.breadcrumb.chat')
 
   return (
     <div className={classes.shell}>
@@ -427,7 +446,7 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
                   <span className={classes.statusDot} />
                   <span className={classes.brandTitle}>AIDBA</span>
                 </div>
-                <span className={classes.brandSub}>智能工作台 · AI 数据库助手</span>
+                <span className={classes.brandSub}>{t('app.brandSubtitle')}</span>
               </div>
             </div>
 
@@ -437,18 +456,18 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
                 collapsed && classes.navSectionTitleHidden
               )}
             >
-              工作台
+              {t('nav.sectionWorkbench')}
             </div>
             <NavItem
               to="/"
-              label="AIDBA工作台"
+              label={t('nav.workbench')}
               icon={<ChatRegular />}
               matchPaths={['/', '/workbench']}
               collapsed={collapsed}
             />
             <NavItem
               to="/sql-performance"
-              label="AI SQL 性能分析"
+              label={t('nav.sqlPerformance')}
               icon={<RocketRegular />}
               matchPaths={['/sql-performance']}
               collapsed={collapsed}
@@ -466,10 +485,12 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
                     isActive && classes.configLinkActive
                   )
                 }
-                title={collapsed ? '配置' : undefined}
+                title={collapsed ? t('nav.settings') : undefined}
               >
                 <SettingsRegular className={classes.configIcon} />
-                <span className={collapsed ? classes.navItemLabelHidden : undefined}>配置</span>
+                <span className={collapsed ? classes.navItemLabelHidden : undefined}>
+                  {t('nav.settings')}
+                </span>
               </NavLink>
             )}
             <div
@@ -477,7 +498,7 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
                 classes.userSection,
                 collapsed && classes.userSectionCollapsed
               )}
-              title={collapsed ? `${username} · 退出` : undefined}
+              title={collapsed ? `${username} · ${t('user.logout')}` : undefined}
             >
               <div className={classes.userAvatar}>
                 <PersonCircleRegular />
@@ -489,7 +510,7 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
                 )}
               >
                 <div className={classes.userName}>{username}</div>
-                <div className={classes.userSub}>已登录</div>
+                <div className={classes.userSub}>{t('user.loggedIn')}</div>
               </div>
               <Button
                 appearance="subtle"
@@ -497,7 +518,7 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
                 className={classes.logoutBtn}
                 icon={<SignOutRegular />}
                 onClick={logout}
-                title="退出登录"
+                title={t('user.logoutTitle')}
               />
             </div>
           </div>
@@ -508,7 +529,7 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
             className={classes.collapseTrigger}
             icon={collapsed ? <PanelLeftExpandRegular /> : <PanelLeftContractRegular />}
             onClick={() => setCollapsed((c) => !c)}
-            title={collapsed ? '展开菜单' : '折叠菜单'}
+            title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           />
         </aside>
 
@@ -522,43 +543,64 @@ export function AppShell({ mode, onToggleMode, children }: AppShellProps) {
                   className={classes.backButton}
                   onClick={() => navigate(-1)}
                 >
-                  ← 返回
+                  {t('page.back')}
                 </Button>
               )}
               <span className={classes.pageTitle}>{pageTitle}</span>
-              <span className={classes.breadcrumbs}>
-                / {location.pathname === '/review' ? '合规审阅' : location.pathname === '/ai-query-data' ? 'AI 查询数据' : location.pathname === '/sql-performance' ? 'SQL 性能分析' : location.pathname === '/settings' ? '配置' : location.pathname === '/files' ? '文档管理' : 'AI 人机对话'}
-              </span>
+              <span className={classes.breadcrumbs}>/ {breadcrumbLabel}</span>
             </div>
             <div className={classes.actions}>
               <Input
                 className={classes.search}
                 size="small"
                 contentBefore={<SearchRegular />}
-                placeholder="搜索文档、问题…"
+                placeholder={t('search.placeholder')}
               />
               <Button
                 appearance="subtle"
                 size="small"
                 icon={<SignOutRegular />}
                 onClick={logout}
-                title="退出登录"
+                title={t('user.logoutTitle')}
               >
-                退出
+                {t('user.logout')}
               </Button>
               <Button appearance="subtle" size="small" onClick={onToggleMode}>
                 {mode === 'dark' ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <WeatherSunnyRegular />
-                    浅色
+                    {t('theme.light')}
                   </span>
                 ) : (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <WeatherMoonRegular />
-                    深色
+                    {t('theme.dark')}
                   </span>
                 )}
               </Button>
+              <Menu>
+                <MenuTrigger disableButtonEnhancement>
+                  <Button
+                    appearance="subtle"
+                    size="small"
+                    icon={<GlobeRegular />}
+                    aria-label={t('language')}
+                    title={t('language')}
+                  />
+                </MenuTrigger>
+                <MenuPopover>
+                  <MenuList>
+                    <MenuItem onClick={() => setLocale('en')}>
+                      {locale === 'en' ? '✓ ' : ''}
+                      {t('language.en')}
+                    </MenuItem>
+                    <MenuItem onClick={() => setLocale('zh')}>
+                      {locale === 'zh' ? '✓ ' : ''}
+                      {t('language.zh')}
+                    </MenuItem>
+                  </MenuList>
+                </MenuPopover>
+              </Menu>
             </div>
           </header>
           <main className={classes.page}>{children}</main>

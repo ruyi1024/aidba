@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
+import { LocaleProvider } from './contexts/LocaleContext'
 import { AppShell } from './components/AppShell'
 import { Login } from './pages/login/Login'
 import Files from "./pages/files/Files"
@@ -18,9 +19,11 @@ type AppProps = {
 
 function App({ mode, onToggleMode }: AppProps) {
   return (
-    <AuthProvider>
-      <AppContent mode={mode} onToggleMode={onToggleMode} />
-    </AuthProvider>
+    <LocaleProvider>
+      <AuthProvider>
+        <AppContent mode={mode} onToggleMode={onToggleMode} />
+      </AuthProvider>
+    </LocaleProvider>
   )
 }
 

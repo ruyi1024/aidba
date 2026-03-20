@@ -27,7 +27,9 @@ import {
   PersonRegular,
   TaskListSquareLtrRegular,
 } from '@fluentui/react-icons'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLocale } from '../../contexts/LocaleContext'
+import { formatMessage } from '../../i18n/messages'
 import {
   createModel,
   createScheduledTask,
@@ -69,14 +71,6 @@ interface ConfigItem {
   label: string
   icon: React.ReactNode
 }
-
-const CONFIG_ITEMS: ConfigItem[] = [
-  { id: 'user', label: '用户', icon: <PersonRegular /> },
-  { id: 'email', label: '邮箱', icon: <MailRegular /> },
-  { id: 'model', label: '模型', icon: <BotRegular /> },
-  { id: 'datasource', label: '数据源配置', icon: <DatabaseRegular /> },
-  { id: 'task', label: '任务配置', icon: <TaskListSquareLtrRegular /> },
-]
 
 const useStyles = makeStyles({
   root: {
@@ -299,6 +293,7 @@ const useStyles = makeStyles({
 
 function UserConfig() {
   const styles = useStyles()
+  const { t } = useLocale()
   const [users, setUsers] = useState<UserItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -317,12 +312,12 @@ function UserConfig() {
       const list = await fetchUsers()
       setUsers(list)
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载用户列表失败')
+      setError(e instanceof Error ? e.message : t('settings.user.loadFailed'))
       setUsers([])
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     loadUsers()
@@ -348,11 +343,11 @@ function UserConfig() {
 
   const handleSave = useCallback(async () => {
     if (!form.username?.trim()) {
-      setError('用户名不能为空')
+      setError(t('settings.user.errUsername'))
       return
     }
     if (isNew && !form.password?.trim()) {
-      setError('密码不能为空')
+      setError(t('settings.user.errPassword'))
       return
     }
     setSaving(true)
@@ -367,7 +362,7 @@ function UserConfig() {
           remark: form.remark ?? '',
         })
         setUsers((prev) => [...prev, created])
-        setToastMessage('保存成功')
+        setToastMessage(t('settings.common.saveSuccess'))
         setDialogOpen(false)
       } else if (editingUser) {
         const updated = await updateUser(editingUser.id, {
@@ -378,35 +373,36 @@ function UserConfig() {
           remark: form.remark ?? '',
         })
         setUsers((prev) => prev.map((u) => (u.id === editingUser.id ? updated : u)))
-        setToastMessage('保存成功')
+        setToastMessage(t('settings.common.saveSuccess'))
         setDialogOpen(false)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : '保存失败')
+      setError(e instanceof Error ? e.message : t('settings.common.saveFailed'))
     } finally {
       setSaving(false)
     }
-  }, [form, isNew, editingUser])
+  }, [form, isNew, editingUser, t])
 
   const handleDelete = useCallback(async (u: UserItem) => {
-    if (!window.confirm(`确定删除用户「${u.username}」？`)) return
+    if (!window.confirm(formatMessage(t('settings.user.confirmDelete'), { name: u.username })))
+      return
     setSaving(true)
     setError(undefined)
     try {
       await deleteUser(u.id)
       setUsers((prev) => prev.filter((x) => x.id !== u.id))
-      setToastMessage('删除成功')
+      setToastMessage(t('settings.common.deleteSuccess'))
     } catch (e) {
-      setError(e instanceof Error ? e.message : '删除失败')
+      setError(e instanceof Error ? e.message : t('settings.common.deleteFailed'))
     } finally {
       setSaving(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     if (!toastMessage) return
-    const t = setTimeout(() => setToastMessage(null), 2500)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToastMessage(null), 2500)
+    return () => clearTimeout(timer)
   }, [toastMessage])
 
   return (
@@ -420,11 +416,11 @@ function UserConfig() {
       <div className={styles.contentCard} style={{ maxWidth: '100%' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
           <div>
-            <h2 className={styles.contentTitle}>用户管理</h2>
-            <p className={styles.contentDesc}>管理用户账号，支持新增、编辑、删除</p>
+            <h2 className={styles.contentTitle}>{t('settings.user.title')}</h2>
+            <p className={styles.contentDesc}>{t('settings.user.desc')}</p>
           </div>
           <Button appearance="primary" icon={<AddRegular />} onClick={openAddDialog}>
-            新增用户
+            {t('settings.user.add')}
           </Button>
         </div>
         {error && (
@@ -446,19 +442,19 @@ function UserConfig() {
             <Spinner size="small" />
           </div>
         ) : users.length === 0 ? (
-          <div className={styles.placeholder}>暂无用户，点击「新增用户」添加</div>
+          <div className={styles.placeholder}>{t('settings.user.empty')}</div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table className={styles.userTable}>
               <thead>
                 <tr>
                   <th className={styles.userTableTh}>ID</th>
-                  <th className={styles.userTableTh}>用户名</th>
-                  <th className={styles.userTableTh}>中文名</th>
-                  <th className={styles.userTableTh}>管理员</th>
-                  <th className={styles.userTableTh}>备注</th>
-                  <th className={styles.userTableTh}>最后登录</th>
-                  <th className={styles.userTableTh}>操作</th>
+                  <th className={styles.userTableTh}>{t('settings.user.colUsername')}</th>
+                  <th className={styles.userTableTh}>{t('settings.user.colChineseName')}</th>
+                  <th className={styles.userTableTh}>{t('settings.user.colAdmin')}</th>
+                  <th className={styles.userTableTh}>{t('settings.user.colRemark')}</th>
+                  <th className={styles.userTableTh}>{t('settings.user.colLastLogin')}</th>
+                  <th className={styles.userTableTh}>{t('settings.user.colActions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -467,7 +463,7 @@ function UserConfig() {
                     <td className={styles.userTableTd}>{u.id}</td>
                     <td className={styles.userTableTd}>{u.username}</td>
                     <td className={styles.userTableTd}>{u.chineseName || '-'}</td>
-                    <td className={styles.userTableTd}>{u.admin ? '是' : '否'}</td>
+                    <td className={styles.userTableTd}>{u.admin ? t('settings.common.yes') : t('settings.common.no')}</td>
                     <td className={styles.userTableTd}>{u.remark || '-'}</td>
                     <td className={styles.userTableTd}>{u.lastLogin || '-'}</td>
                     <td className={styles.userTableTd}>
@@ -479,7 +475,7 @@ function UserConfig() {
                           onClick={() => openEditDialog(u)}
                           disabled={saving}
                         >
-                          编辑
+                          {t('settings.common.edit')}
                         </Button>
                         <Button
                           size="small"
@@ -488,7 +484,7 @@ function UserConfig() {
                           onClick={() => handleDelete(u)}
                           disabled={saving}
                         >
-                          删除
+                          {t('settings.common.delete')}
                         </Button>
                       </div>
                     </td>
@@ -503,44 +499,44 @@ function UserConfig() {
       <Dialog open={dialogOpen} onOpenChange={(_, data) => setDialogOpen(data.open)} modalType="modal">
         <DialogSurface>
           <DialogBody>
-            <DialogTitle>{isNew ? '新增用户' : '编辑用户'}</DialogTitle>
+            <DialogTitle>{isNew ? t('settings.user.dialogNew') : t('settings.user.dialogEdit')}</DialogTitle>
             <DialogContent>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>用户名</Label>
+                <Label className={styles.formLabel}>{t('settings.user.colUsername')}</Label>
                 <Input
-                  placeholder="登录用户名"
+                  placeholder={t('settings.user.usernamePh')}
                   value={form.username ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, username: d.value }))}
                 />
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>密码</Label>
+                <Label className={styles.formLabel}>{t('login.password')}</Label>
                 <Input
                   type="password"
-                  placeholder={isNew ? '请输入密码' : '留空则不修改'}
+                  placeholder={isNew ? t('settings.common.passwordNew') : t('settings.common.passwordKeep')}
                   value={form.password ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, password: d.value }))}
                 />
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>中文名</Label>
+                <Label className={styles.formLabel}>{t('settings.user.colChineseName')}</Label>
                 <Input
-                  placeholder="如：张三"
+                  placeholder={t('settings.user.chineseNamePh')}
                   value={form.chineseName ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, chineseName: d.value }))}
                 />
               </div>
               <div className={styles.formRow}>
                 <Checkbox
-                  label="管理员"
+                  label={t('settings.user.admin')}
                   checked={form.admin ?? false}
                   onChange={(_, d) => setForm((f) => ({ ...f, admin: d.checked === true }))}
                 />
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>备注</Label>
+                <Label className={styles.formLabel}>{t('settings.user.colRemark')}</Label>
                 <Input
-                  placeholder="可选"
+                  placeholder={t('settings.user.remarkPh')}
                   value={form.remark ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, remark: d.value }))}
                 />
@@ -548,10 +544,10 @@ function UserConfig() {
             </DialogContent>
             <DialogActions>
               <Button appearance="secondary" onClick={() => setDialogOpen(false)}>
-                取消
+                {t('settings.common.cancel')}
               </Button>
               <Button appearance="primary" onClick={handleSave} disabled={saving}>
-                {saving ? '保存中…' : '保存'}
+                {saving ? t('settings.common.saving') : t('settings.common.save')}
               </Button>
             </DialogActions>
           </DialogBody>
@@ -563,16 +559,17 @@ function UserConfig() {
 
 function EmailConfig() {
   const styles = useStyles()
+  const { t } = useLocale()
   const [smtpHost, setSmtpHost] = useState('')
   const [smtpPort, setSmtpPort] = useState('465')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   return (
     <div className={styles.contentCard}>
-      <h2 className={styles.contentTitle}>邮箱配置</h2>
-      <p className={styles.contentDesc}>配置告警、通知等邮件发送相关参数</p>
+      <h2 className={styles.contentTitle}>{t('settings.email.title')}</h2>
+      <p className={styles.contentDesc}>{t('settings.email.desc')}</p>
       <div className={styles.formRow}>
-        <Label className={styles.formLabel}>SMTP 服务器</Label>
+        <Label className={styles.formLabel}>{t('settings.email.smtpHost')}</Label>
         <Input
           placeholder="smtp.example.com"
           value={smtpHost}
@@ -580,7 +577,7 @@ function EmailConfig() {
         />
       </div>
       <div className={styles.formRow}>
-        <Label className={styles.formLabel}>SMTP 端口</Label>
+        <Label className={styles.formLabel}>{t('settings.email.smtpPort')}</Label>
         <Input
           placeholder="465"
           value={smtpPort}
@@ -588,7 +585,7 @@ function EmailConfig() {
         />
       </div>
       <div className={styles.formRow}>
-        <Label className={styles.formLabel}>发件邮箱</Label>
+        <Label className={styles.formLabel}>{t('settings.email.from')}</Label>
         <Input
           placeholder="noreply@example.com"
           value={email}
@@ -596,7 +593,7 @@ function EmailConfig() {
         />
       </div>
       <div className={styles.formRow}>
-        <Label className={styles.formLabel}>邮箱密码/授权码</Label>
+        <Label className={styles.formLabel}>{t('settings.email.password')}</Label>
         <Input
           type="password"
           placeholder="••••••••"
@@ -604,48 +601,51 @@ function EmailConfig() {
           onChange={(_, d) => setPassword(d.value)}
         />
       </div>
-      <Button appearance="primary">保存</Button>
+      <Button appearance="primary">{t('settings.common.save')}</Button>
     </div>
   )
 }
 
-const INITIAL_MODELS: ModelItem[] = [
-  {
-    id: '1',
-    name: 'DeepSeek',
-    apiBase: 'https://api.deepseek.com/v1',
-    apiKey: '',
-    modelName: 'deepseek-chat',
-    isDefault: true,
-  },
-  {
-    id: '2',
-    name: 'OpenAI',
-    apiBase: 'https://api.openai.com/v1',
-    apiKey: '',
-    modelName: 'gpt-4',
-    isDefault: false,
-  },
-  {
-    id: '3',
-    name: 'Ollama',
-    apiBase: 'http://localhost:11434/v1',
-    apiKey: '',
-    modelName: 'llama3',
-    isDefault: false,
-  },
-  {
-    id: '4',
-    name: '阿里百炼',
-    apiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    apiKey: '',
-    modelName: 'qwen-turbo',
-    isDefault: false,
-  },
-]
-
 function ModelConfig() {
   const styles = useStyles()
+  const { t } = useLocale()
+
+  const initialModels = useMemo((): ModelItem[] => {
+    return [
+      {
+        id: '1',
+        name: 'DeepSeek',
+        apiBase: 'https://api.deepseek.com/v1',
+        apiKey: '',
+        modelName: 'deepseek-chat',
+        isDefault: true,
+      },
+      {
+        id: '2',
+        name: 'OpenAI',
+        apiBase: 'https://api.openai.com/v1',
+        apiKey: '',
+        modelName: 'gpt-4',
+        isDefault: false,
+      },
+      {
+        id: '3',
+        name: 'Ollama',
+        apiBase: 'http://localhost:11434/v1',
+        apiKey: '',
+        modelName: 'llama3',
+        isDefault: false,
+      },
+      {
+        id: '4',
+        name: t('settings.model.presetAli'),
+        apiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        apiKey: '',
+        modelName: 'qwen-turbo',
+        isDefault: false,
+      },
+    ]
+  }, [t])
   const [models, setModels] = useState<ModelItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -665,12 +665,12 @@ function ModelConfig() {
       setModels(list)
       setSelectedId((prev) => (prev && list.some((m) => m.id === prev) ? prev : list[0]?.id ?? null))
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载模型列表失败')
-      setModels(INITIAL_MODELS)
+      setError(e instanceof Error ? e.message : t('settings.model.loadFailed'))
+      setModels(initialModels)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [initialModels, t])
 
   useEffect(() => {
     loadModels()
@@ -716,7 +716,7 @@ function ModelConfig() {
           return [...next, created]
         })
         setSelectedId(created.id)
-        setToastMessage('保存成功')
+        setToastMessage(t('settings.common.saveSuccess'))
       } else if (selected) {
         const updated = await updateModel(selected.id, {
           name: form.name!.trim(),
@@ -731,18 +731,19 @@ function ModelConfig() {
           )
         )
         setSelectedId(updated.id)
-        setToastMessage('保存成功')
+        setToastMessage(t('settings.common.saveSuccess'))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : '保存失败')
+      setError(e instanceof Error ? e.message : t('settings.common.saveFailed'))
     } finally {
       setSaving(false)
     }
-  }, [form, isNew, selected])
+  }, [form, isNew, selected, t])
 
   const handleDelete = useCallback(async () => {
     if (!selected || isNew) return
-    if (!window.confirm(`确定删除模型「${selected.name}」？`)) return
+    if (!window.confirm(formatMessage(t('settings.model.confirmDelete'), { name: selected.name })))
+      return
     setSaving(true)
     setError(undefined)
     try {
@@ -750,19 +751,28 @@ function ModelConfig() {
       const remaining = models.filter((m) => m.id !== selected.id)
       setModels(remaining)
       setSelectedId(remaining[0]?.id ?? null)
-      setToastMessage('删除成功')
+      setToastMessage(t('settings.common.deleteSuccess'))
     } catch (e) {
-      setError(e instanceof Error ? e.message : '删除失败')
+      setError(e instanceof Error ? e.message : t('settings.common.deleteFailed'))
     } finally {
       setSaving(false)
     }
-  }, [selected, isNew, models])
+  }, [selected, isNew, models, t])
 
   useEffect(() => {
     if (!toastMessage) return
-    const t = setTimeout(() => setToastMessage(null), 2500)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToastMessage(null), 2500)
+    return () => clearTimeout(timer)
   }, [toastMessage])
+
+  const modelNamePlaceholder =
+    form.name?.includes('Ollama')
+      ? t('settings.model.modelNamePhGeneric')
+      : form.name?.includes('百炼') ||
+          /\bbailian\b/i.test(form.name ?? '') ||
+          /dashscope/i.test(form.apiBase ?? '')
+        ? t('settings.model.modelNamePhQwen')
+        : t('settings.model.modelNamePhOpenAI')
 
   return (
     <>
@@ -775,7 +785,7 @@ function ModelConfig() {
     <div className={styles.modelLayout}>
       <div className={styles.modelList}>
         <div className={styles.modelListHeader}>
-          <span className={styles.modelListTitle}>模型列表</span>
+          <span className={styles.modelListTitle}>{t('settings.model.listTitle')}</span>
         </div>
         {error && (
           <div style={{ padding: '8px 12px', marginBottom: '8px', fontSize: '12px', color: tokens.colorPaletteRedForeground1, backgroundColor: tokens.colorPaletteRedBackground1 }}>
@@ -802,7 +812,9 @@ function ModelConfig() {
               {m.name}
             </span>
             {m.isDefault && (
-              <span style={{ fontSize: '10px', color: tokens.colorNeutralForeground3 }}>默认</span>
+              <span style={{ fontSize: '10px', color: tokens.colorNeutralForeground3 }}>
+                {t('settings.common.default')}
+              </span>
             )}
           </div>
         ))}
@@ -813,7 +825,7 @@ function ModelConfig() {
           className={mergeClasses(styles.modelListItem, styles.modelListAdd)}
           onClick={() => setSelectedId('new')}
         >
-          新增模型
+          {t('settings.model.add')}
         </Button>
           </>
         )}
@@ -822,64 +834,56 @@ function ModelConfig() {
         {(selected || isNew) ? (
           <div className={styles.contentCard}>
             <h2 className={styles.contentTitle}>
-              {isNew ? '新增模型' : '编辑模型'}
+              {isNew ? t('settings.model.formNew') : t('settings.model.formEdit')}
             </h2>
-            <p className={styles.contentDesc}>
-              配置 API 地址、密钥及模型标识
-            </p>
+            <p className={styles.contentDesc}>{t('settings.model.descHint')}</p>
             <div className={styles.formRow}>
-              <Label className={styles.formLabel}>名称</Label>
+              <Label className={styles.formLabel}>{t('settings.model.name')}</Label>
               <Input
-                placeholder="如：DeepSeek、OpenAI"
+                placeholder={t('settings.model.namePh')}
                 value={form.name ?? ''}
                 onChange={(_, d) => setForm((f) => ({ ...f, name: d.value }))}
               />
             </div>
             <div className={styles.formRow}>
-              <Label className={styles.formLabel}>API 地址</Label>
+              <Label className={styles.formLabel}>{t('settings.model.apiBase')}</Label>
               <Input
-                placeholder="https://api.openai.com/v1"
+                placeholder={t('settings.model.apiBasePh')}
                 value={form.apiBase ?? ''}
                 onChange={(_, d) => setForm((f) => ({ ...f, apiBase: d.value }))}
               />
             </div>
             <div className={styles.formRow}>
-              <Label className={styles.formLabel}>API Key</Label>
+              <Label className={styles.formLabel}>{t('settings.model.apiKey')}</Label>
               <Input
                 type="password"
-                placeholder="sk-..."
+                placeholder={t('settings.model.apiKeyPh')}
                 value={form.apiKey ?? ''}
                 onChange={(_, d) => setForm((f) => ({ ...f, apiKey: d.value }))}
               />
             </div>
             <div className={styles.formRow}>
-              <Label className={styles.formLabel}>模型标识</Label>
+              <Label className={styles.formLabel}>{t('settings.model.modelName')}</Label>
               <Input
-                placeholder={
-                  form.name?.includes('Ollama')
-                    ? 'llama3.2 / qwen2.5 / deepseek 等'
-                    : form.name?.includes('百炼')
-                      ? 'qwen-turbo / qwen-plus / qwen-max 等'
-                      : 'gpt-4 / deepseek-chat 等'
-                }
+                placeholder={modelNamePlaceholder}
                 value={form.modelName ?? ''}
                 onChange={(_, d) => setForm((f) => ({ ...f, modelName: d.value }))}
               />
             </div>
             <div className={styles.formRow}>
               <Checkbox
-                label="设为默认模型"
+                label={t('settings.model.setDefault')}
                 checked={form.isDefault ?? false}
                 onChange={(_, d) => setForm((f) => ({ ...f, isDefault: d.checked === true }))}
               />
             </div>
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
               <Button appearance="primary" onClick={handleSave} disabled={saving}>
-                {saving ? '保存中…' : '保存'}
+                {saving ? t('settings.common.saving') : t('settings.common.save')}
               </Button>
               {selected && !isNew && (
                 <Button appearance="secondary" onClick={handleDelete} disabled={saving}>
-                  删除
+                  {t('settings.common.delete')}
                 </Button>
               )}
             </div>
@@ -890,9 +894,7 @@ function ModelConfig() {
             )}
           </div>
         ) : (
-          <div className={styles.placeholder}>
-            请从左侧选择模型进行编辑，或点击「新增模型」添加
-          </div>
+          <div className={styles.placeholder}>{t('settings.model.placeholderSelect')}</div>
         )}
       </div>
     </div>
@@ -902,6 +904,7 @@ function ModelConfig() {
 
 function DataSourceConfig() {
   const styles = useStyles()
+  const { t } = useLocale()
   const [datasources, setDatasources] = useState<DatasourceConfigItem[]>([])
   const [types, setTypes] = useState<DatasourceTypeItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -928,12 +931,12 @@ function DataSourceConfig() {
         prev && prev !== 'new' && list.some((d) => d.id === prev) ? prev : list[0]?.id ?? null
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载数据源列表失败')
+      setError(e instanceof Error ? e.message : t('settings.datasource.loadFailed'))
       setDatasources([])
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     loadDatasources()
@@ -972,11 +975,11 @@ function DataSourceConfig() {
 
   const handleSave = useCallback(async () => {
     if (!form.name?.trim() || !form.host?.trim() || !form.user?.trim()) {
-      setError('名称、主机、用户名不能为空')
+      setError(t('settings.datasource.errRequired'))
       return
     }
     if (isNew && !form.password?.trim()) {
-      setError('新增时密码不能为空')
+      setError(t('settings.datasource.errPasswordNew'))
       return
     }
     setSaving(true)
@@ -994,7 +997,7 @@ function DataSourceConfig() {
         })
         setDatasources((prev) => [...prev, created])
         setSelectedId(created.id)
-        setToastMessage('保存成功')
+        setToastMessage(t('settings.common.saveSuccess'))
       } else if (selected) {
         const updated = await updateDatasource(selected.id, {
           name: form.name!.trim(),
@@ -1007,18 +1010,19 @@ function DataSourceConfig() {
         })
         setDatasources((prev) => prev.map((d) => (d.id === selected.id ? updated : d)))
         setSelectedId(updated.id)
-        setToastMessage('保存成功')
+        setToastMessage(t('settings.common.saveSuccess'))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : '保存失败')
+      setError(e instanceof Error ? e.message : t('settings.common.saveFailed'))
     } finally {
       setSaving(false)
     }
-  }, [form, isNew, selected])
+  }, [form, isNew, selected, t])
 
   const handleDelete = useCallback(async () => {
     if (!selected || isNew) return
-    if (!window.confirm(`确定删除数据源「${selected.name}」？`)) return
+    if (!window.confirm(formatMessage(t('settings.datasource.confirmDelete'), { name: selected.name })))
+      return
     setSaving(true)
     setError(undefined)
     try {
@@ -1026,24 +1030,24 @@ function DataSourceConfig() {
       const remaining = datasources.filter((d) => d.id !== selected.id)
       setDatasources(remaining)
       setSelectedId(remaining[0]?.id ?? null)
-      setToastMessage('删除成功')
+      setToastMessage(t('settings.common.deleteSuccess'))
     } catch (e) {
-      setError(e instanceof Error ? e.message : '删除失败')
+      setError(e instanceof Error ? e.message : t('settings.common.deleteFailed'))
     } finally {
       setSaving(false)
     }
-  }, [selected, isNew, datasources])
+  }, [selected, isNew, datasources, t])
 
   useEffect(() => {
     if (!toastMessage) return
-    const t = setTimeout(() => setToastMessage(null), 2500)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToastMessage(null), 2500)
+    return () => clearTimeout(timer)
   }, [toastMessage])
 
   const handleTypeChange = useCallback(
     (code: string) => {
-      const t = types.find((x) => x.code === code)
-      setForm((f) => ({ ...f, datasourceType: code, port: t?.defaultPort ?? f.port }))
+      const typeItem = types.find((x) => x.code === code)
+      setForm((f) => ({ ...f, datasourceType: code, port: typeItem?.defaultPort ?? f.port }))
     },
     [types]
   )
@@ -1059,7 +1063,7 @@ function DataSourceConfig() {
       <div className={styles.modelLayout}>
         <div className={styles.modelList}>
           <div className={styles.modelListHeader}>
-            <span className={styles.modelListTitle}>数据源列表</span>
+            <span className={styles.modelListTitle}>{t('settings.datasource.listTitle')}</span>
           </div>
           {error && (
             <div
@@ -1094,7 +1098,9 @@ function DataSourceConfig() {
                     {d.name || `${d.host}:${d.port}`}
                   </span>
                   {!d.enable && (
-                    <span style={{ fontSize: '10px', color: tokens.colorNeutralForeground3 }}>已禁用</span>
+                    <span style={{ fontSize: '10px', color: tokens.colorNeutralForeground3 }}>
+                      {t('settings.common.disabled')}
+                    </span>
                   )}
                 </div>
               ))}
@@ -1105,7 +1111,7 @@ function DataSourceConfig() {
                 className={mergeClasses(styles.modelListItem, styles.modelListAdd)}
                 onClick={() => setSelectedId('new')}
               >
-                新增数据源
+                {t('settings.datasource.add')}
               </Button>
             </>
           )}
@@ -1113,44 +1119,50 @@ function DataSourceConfig() {
         <div className={styles.modelForm}>
           {(selected || isNew) ? (
             <div className={styles.contentCard}>
-              <h2 className={styles.contentTitle}>{isNew ? '新增数据源' : '编辑数据源'}</h2>
-              <p className={styles.contentDesc}>
-                配置数据库连接信息，数据源类型从预设列表选择
-              </p>
+              <h2 className={styles.contentTitle}>
+                {isNew ? t('settings.datasource.titleNew') : t('settings.datasource.titleEdit')}
+                    </h2>
+              <p className={styles.contentDesc}>{t('settings.datasource.desc')}</p>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>名称</Label>
+                <Label className={styles.formLabel}>{t('settings.model.name')}</Label>
                 <Input
-                  placeholder="如：生产库、测试库"
+                  placeholder={t('settings.datasource.namePh')}
                   value={form.name ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, name: d.value }))}
                 />
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>数据源类型</Label>
+                <Label className={styles.formLabel}>{t('settings.datasource.typeLabel')}</Label>
                 <Dropdown
-                  placeholder="选择类型"
-                  value={types.find((t) => t.code === form.datasourceType)?.name ?? form.datasourceType ?? 'MySQL'}
+                  placeholder={t('settings.datasource.typePh')}
+                  value={
+                    types.find((x) => x.code === form.datasourceType)?.name ??
+                    form.datasourceType ??
+                    'MySQL'
+                  }
                   selectedOptions={[form.datasourceType ?? 'mysql']}
                   onOptionSelect={(_, d) => handleTypeChange((d.optionValue as string) ?? 'mysql')}
                   style={{ minWidth: '180px' }}
                 >
-                  {(types.length > 0 ? types : [{ code: 'mysql', name: 'MySQL', defaultPort: 3306 }]).map((t) => (
-                    <Option key={t.code} value={t.code} text={t.name}>
-                      {t.name}
-                    </Option>
-                  ))}
+                  {(types.length > 0 ? types : [{ code: 'mysql', name: 'MySQL', defaultPort: 3306 }]).map(
+                    (typ) => (
+                      <Option key={typ.code} value={typ.code} text={typ.name}>
+                        {typ.name}
+                      </Option>
+                    )
+                  )}
                 </Dropdown>
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>主机</Label>
+                <Label className={styles.formLabel}>{t('settings.datasource.host')}</Label>
                 <Input
-                  placeholder="127.0.0.1 或域名"
+                  placeholder={t('settings.datasource.hostPh')}
                   value={form.host ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, host: d.value }))}
                 />
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>端口</Label>
+                <Label className={styles.formLabel}>{t('settings.datasource.port')}</Label>
                 <Input
                   type="number"
                   value={String(form.port ?? '')}
@@ -1158,36 +1170,36 @@ function DataSourceConfig() {
                 />
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>用户名</Label>
+                <Label className={styles.formLabel}>{t('settings.datasource.username')}</Label>
                 <Input
-                  placeholder="数据库用户名"
+                  placeholder={t('settings.datasource.usernamePh')}
                   value={form.user ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, user: d.value }))}
                 />
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>密码</Label>
+                <Label className={styles.formLabel}>{t('login.password')}</Label>
                 <Input
                   type="password"
-                  placeholder={isNew ? '请输入密码' : '留空则不修改'}
+                  placeholder={isNew ? t('settings.common.passwordNew') : t('settings.common.passwordKeep')}
                   value={form.password ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, password: d.value }))}
                 />
               </div>
               <div className={styles.formRow}>
                 <Checkbox
-                  label="启用"
+                  label={t('settings.common.enable')}
                   checked={form.enable ?? true}
                   onChange={(_, d) => setForm((f) => ({ ...f, enable: d.checked === true }))}
                 />
               </div>
               <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
                 <Button appearance="primary" onClick={handleSave} disabled={saving}>
-                  {saving ? '保存中…' : '保存'}
+                  {saving ? t('settings.common.saving') : t('settings.common.save')}
                 </Button>
                 {selected && !isNew && (
                   <Button appearance="secondary" onClick={handleDelete} disabled={saving}>
-                    删除
+                    {t('settings.common.delete')}
                   </Button>
                 )}
               </div>
@@ -1204,9 +1216,7 @@ function DataSourceConfig() {
               )}
             </div>
           ) : (
-            <div className={styles.placeholder}>
-              请从左侧选择数据源进行编辑，或点击「新增数据源」添加
-            </div>
+            <div className={styles.placeholder}>{t('settings.datasource.emptyState')}</div>
           )}
         </div>
       </div>
@@ -1214,13 +1224,18 @@ function DataSourceConfig() {
   )
 }
 
-const SCHEDULE_OPTIONS = [
-  { value: 'cron', label: 'Crontab 格式' },
-  { value: 'interval', label: '间隔秒数' },
-] as const
-
 function TaskConfig() {
   const styles = useStyles()
+  const { t } = useLocale()
+
+  const scheduleOptions = useMemo(
+    () =>
+      [
+        { value: 'cron' as const, label: t('settings.task.scheduleCron') },
+        { value: 'interval' as const, label: t('settings.task.scheduleInterval') },
+      ] as const,
+    [t]
+  )
   const [tasks, setTasks] = useState<ScheduledTaskItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -1243,12 +1258,12 @@ function TaskConfig() {
         prev && prev !== 'new' && list.some((t) => t.id === prev) ? prev : list[0]?.id ?? null
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载任务列表失败')
+      setError(e instanceof Error ? e.message : t('settings.task.loadFailed'))
       setTasks([])
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   const [availableScripts, setAvailableScripts] = useState<string[]>([])
 
@@ -1290,15 +1305,15 @@ function TaskConfig() {
 
   const handleSave = useCallback(async () => {
     if (!form.name?.trim()) {
-      setError('请输入任务名称')
+      setError(t('settings.task.errName'))
       return
     }
     if (form.scheduleType === 'cron' && !form.cronExpression?.trim()) {
-      setError('Crontab 格式需填写 Cron 表达式，如 0 */6 * * *')
+      setError(t('settings.task.errCron'))
       return
     }
     if (form.scheduleType === 'interval' && (form.intervalSeconds == null || form.intervalSeconds < 1)) {
-      setError('间隔秒数必须大于 0')
+      setError(t('settings.task.errInterval'))
       return
     }
     setSaving(true)
@@ -1317,7 +1332,7 @@ function TaskConfig() {
         })
         setTasks((prev) => [...prev, created])
         setSelectedId(created.id)
-        setToastMessage('保存成功')
+        setToastMessage(t('settings.common.saveSuccess'))
       } else if (selected) {
         const updated = await updateScheduledTask(selected.id, {
           name: form.name!.trim(),
@@ -1329,57 +1344,57 @@ function TaskConfig() {
           scriptPath: form.scriptPath ?? '',
           enable: form.enable ?? true,
         })
-        setTasks((prev) => prev.map((t) => (t.id === selected.id ? updated : t)))
+        setTasks((prev) => prev.map((tk) => (tk.id === selected.id ? updated : tk)))
         setSelectedId(updated.id)
-        setToastMessage('保存成功')
+        setToastMessage(t('settings.common.saveSuccess'))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : '保存失败')
+      setError(e instanceof Error ? e.message : t('settings.common.saveFailed'))
     } finally {
       setSaving(false)
     }
-  }, [form, isNew, selected])
+  }, [form, isNew, selected, t])
 
   const handleDelete = useCallback(async () => {
     if (!selected || isNew) return
-    if (!window.confirm(`确定删除任务「${selected.name}」？`)) return
+    if (!window.confirm(formatMessage(t('settings.task.confirmDelete'), { name: selected.name }))) return
     setSaving(true)
     setError(undefined)
     try {
       await deleteScheduledTask(selected.id)
-      const remaining = tasks.filter((t) => t.id !== selected.id)
+      const remaining = tasks.filter((tk) => tk.id !== selected.id)
       setTasks(remaining)
       setSelectedId(remaining[0]?.id ?? null)
-      setToastMessage('删除成功')
+      setToastMessage(t('settings.common.deleteSuccess'))
     } catch (e) {
-      setError(e instanceof Error ? e.message : '删除失败')
+      setError(e instanceof Error ? e.message : t('settings.common.deleteFailed'))
     } finally {
       setSaving(false)
     }
-  }, [selected, isNew, tasks])
+  }, [selected, isNew, tasks, t])
 
   const handleRunNow = useCallback(async () => {
     if (!selected || isNew) return
     if (!selected.scriptPath?.trim()) {
-      setToastMessage('请先配置执行脚本')
+      setToastMessage(t('settings.task.configureScriptFirst'))
       return
     }
     setRunning(true)
     setError(undefined)
     try {
       await runScheduledTask(selected.id)
-      setToastMessage('任务已触发执行')
+      setToastMessage(t('settings.task.triggered'))
     } catch (e) {
-      setError(e instanceof Error ? e.message : '执行失败')
+      setError(e instanceof Error ? e.message : t('settings.common.executeFailed'))
     } finally {
       setRunning(false)
     }
-  }, [selected, isNew])
+  }, [selected, isNew, t])
 
   useEffect(() => {
     if (!toastMessage) return
-    const t = setTimeout(() => setToastMessage(null), 2500)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToastMessage(null), 2500)
+    return () => clearTimeout(timer)
   }, [toastMessage])
 
   return (
@@ -1393,7 +1408,7 @@ function TaskConfig() {
       <div className={styles.modelLayout}>
         <div className={styles.modelList}>
           <div className={styles.modelListHeader}>
-            <span className={styles.modelListTitle}>任务列表</span>
+            <span className={styles.modelListTitle}>{t('settings.task.listTitle')}</span>
           </div>
           {error && (
             <div
@@ -1414,22 +1429,22 @@ function TaskConfig() {
             </div>
           ) : (
             <>
-              {tasks.map((t) => (
+              {tasks.map((task) => (
                 <div
-                  key={t.id}
+                  key={task.id}
                   className={mergeClasses(
                     styles.taskListItem,
-                    selectedId === t.id && styles.taskListItemActive
+                    selectedId === task.id && styles.taskListItemActive
                   )}
-                  onClick={() => setSelectedId(t.id)}
+                  onClick={() => setSelectedId(task.id)}
                 >
                   <TaskListSquareLtrRegular className={styles.taskListItemIcon} />
                   <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {t.name}
+                    {task.name}
                   </span>
-                  {!t.enable && (
+                  {!task.enable && (
                     <span style={{ fontSize: '10px', color: tokens.colorNeutralForeground3 }}>
-                      已禁用
+                      {t('settings.common.disabled')}
                     </span>
                   )}
                 </div>
@@ -1441,7 +1456,7 @@ function TaskConfig() {
                 className={mergeClasses(styles.taskListItem, styles.modelListAdd)}
                 onClick={() => setSelectedId('new')}
               >
-                新增任务
+                {t('settings.task.add')}
               </Button>
             </>
           )}
@@ -1449,23 +1464,23 @@ function TaskConfig() {
         <div className={styles.modelForm}>
           {(selected || isNew) ? (
             <div className={styles.contentCard}>
-              <h2 className={styles.contentTitle}>{isNew ? '新增任务' : '编辑任务'}</h2>
-              <p className={styles.contentDesc}>
-                支持 Crontab 格式或按间隔秒数执行，每个任务可独立启用/禁用
-              </p>
+              <h2 className={styles.contentTitle}>
+                {isNew ? t('settings.task.formNew') : t('settings.task.formEdit')}
+              </h2>
+              <p className={styles.contentDesc}>{t('settings.task.desc')}</p>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>任务名称</Label>
+                <Label className={styles.formLabel}>{t('settings.task.name')}</Label>
                 <Input
-                  placeholder="如：数据库巡检"
+                  placeholder={t('settings.task.namePh')}
                   value={form.name ?? ''}
                   onChange={(_, d) => setForm((f) => ({ ...f, name: d.value }))}
                 />
               </div>
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>调度类型</Label>
+                <Label className={styles.formLabel}>{t('settings.task.scheduleType')}</Label>
                 <Dropdown
-                  placeholder="选择类型"
-                  value={SCHEDULE_OPTIONS.find((o) => o.value === form.scheduleType)?.label ?? ''}
+                  placeholder={t('settings.common.selectType')}
+                  value={scheduleOptions.find((o) => o.value === form.scheduleType)?.label ?? ''}
                   selectedOptions={[form.scheduleType ?? 'cron']}
                   onOptionSelect={(_, d) =>
                     setForm((f) => ({
@@ -1475,7 +1490,7 @@ function TaskConfig() {
                   }
                   style={{ minWidth: '180px' }}
                 >
-                  {SCHEDULE_OPTIONS.map((o) => (
+                  {scheduleOptions.map((o) => (
                     <Option key={o.value} value={o.value} text={o.label}>
                       {o.label}
                     </Option>
@@ -1484,9 +1499,9 @@ function TaskConfig() {
               </div>
               {form.scheduleType === 'cron' && (
                 <div className={styles.formRow}>
-                  <Label className={styles.formLabel}>Cron 表达式</Label>
+                  <Label className={styles.formLabel}>{t('settings.task.cronLabel')}</Label>
                   <Input
-                    placeholder="0 */6 * * *  (每 6 小时)"
+                    placeholder={t('settings.task.cronPh')}
                     value={form.cronExpression ?? ''}
                     onChange={(_, d) => setForm((f) => ({ ...f, cronExpression: d.value }))}
                   />
@@ -1494,7 +1509,7 @@ function TaskConfig() {
               )}
               {form.scheduleType === 'interval' && (
                 <div className={styles.formRow}>
-                  <Label className={styles.formLabel}>间隔秒数</Label>
+                  <Label className={styles.formLabel}>{t('settings.task.intervalLabel')}</Label>
                   <Input
                     type="number"
                     min={1}
@@ -1510,10 +1525,10 @@ function TaskConfig() {
                 </div>
               )}
               <div className={styles.formRow}>
-                <Label className={styles.formLabel}>执行脚本</Label>
+                <Label className={styles.formLabel}>{t('settings.task.scriptLabel')}</Label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <Input
-                    placeholder="如 inspection.py"
+                    placeholder={t('settings.task.scriptPh')}
                     value={form.scriptPath ?? ''}
                     onChange={(_, d) => setForm((f) => ({ ...f, scriptPath: d.value }))}
                     style={{ maxWidth: '280px' }}
@@ -1521,7 +1536,7 @@ function TaskConfig() {
                   {availableScripts.length > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: '12px', color: tokens.colorNeutralForeground3 }}>
-                        可选：
+                        {t('settings.task.scriptPick')}
                       </span>
                       {availableScripts.map((s) => (
                         <Button
@@ -1536,20 +1551,20 @@ function TaskConfig() {
                     </div>
                   )}
                   <span style={{ fontSize: '12px', color: tokens.colorNeutralForeground3 }}>
-                    脚本需放在 app/api/task_scripts/ 目录下
+                    {t('settings.task.scriptDirHint')}
                   </span>
                 </div>
               </div>
               <div className={styles.formRow}>
                 <Checkbox
-                  label="启用任务"
+                  label={t('settings.task.enableTask')}
                   checked={form.enable ?? true}
                   onChange={(_, d) => setForm((f) => ({ ...f, enable: d.checked === true }))}
                 />
               </div>
               <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <Button appearance="primary" onClick={handleSave} disabled={saving}>
-                  {saving ? '保存中…' : '保存'}
+                  {saving ? t('settings.common.saving') : t('settings.common.save')}
                 </Button>
                 {selected && !isNew && (
                   <>
@@ -1558,10 +1573,10 @@ function TaskConfig() {
                       onClick={handleRunNow}
                       disabled={running || !selected.scriptPath?.trim()}
                     >
-                      {running ? '执行中…' : '手动执行'}
+                      {running ? t('settings.task.running') : t('settings.task.runNow')}
                     </Button>
                     <Button appearance="secondary" onClick={handleDelete} disabled={saving}>
-                      删除
+                      {t('settings.common.delete')}
                     </Button>
                   </>
                 )}
@@ -1579,9 +1594,7 @@ function TaskConfig() {
               )}
             </div>
           ) : (
-            <div className={styles.placeholder}>
-              请从左侧选择任务进行编辑，或点击「新增任务」添加
-            </div>
+            <div className={styles.placeholder}>{t('settings.task.placeholderSelect')}</div>
           )}
         </div>
       </div>
@@ -1591,7 +1604,24 @@ function TaskConfig() {
 
 export default function Settings() {
   const styles = useStyles()
+  const { t } = useLocale()
   const [activeTab, setActiveTab] = useState<ConfigTabId>('user')
+
+  const configItems = useMemo(
+    () =>
+      [
+        { id: 'user' as const, label: t('settings.nav.user'), icon: <PersonRegular /> },
+        { id: 'email' as const, label: t('settings.nav.email'), icon: <MailRegular /> },
+        { id: 'model' as const, label: t('settings.nav.model'), icon: <BotRegular /> },
+        {
+          id: 'datasource' as const,
+          label: t('settings.nav.datasource'),
+          icon: <DatabaseRegular />,
+        },
+        { id: 'task' as const, label: t('settings.nav.task'), icon: <TaskListSquareLtrRegular /> },
+      ] satisfies ConfigItem[],
+    [t]
+  )
 
   const renderContent = useCallback(() => {
     switch (activeTab) {
@@ -1606,15 +1636,15 @@ export default function Settings() {
       case 'task':
         return <TaskConfig />
       default:
-        return <div className={styles.placeholder}>请选择配置项</div>
+        return <div className={styles.placeholder}>{t('settings.placeholder')}</div>
     }
-  }, [activeTab])
+  }, [activeTab, t])
 
   return (
     <div className={styles.root}>
       <div className={styles.layout}>
         <aside className={styles.sidebar}>
-          {CONFIG_ITEMS.map((item) => (
+          {configItems.map((item) => (
             <div
               key={item.id}
               className={mergeClasses(

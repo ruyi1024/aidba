@@ -130,10 +130,49 @@ def _run(db: SQLDatabase, stmt: str) -> str:
         return f"执行失败: {e}"
 
 
+def _facts_section_labels(locale: str) -> dict[str, str]:
+    if (locale or "en").lower().startswith("zh"):
+        return {
+            "table_desc": "### 表 `{sch}`.`{tbl}` — 结构 (DESCRIBE)\n",
+            "table_idx": "### 表 `{sch}`.`{tbl}` — 索引 (SHOW INDEX)\n",
+            "isc": "## information_schema 表统计（TABLE_ROWS 为估计值；大小单位为 MB）\n",
+            "explain": "## EXPLAIN 结果\n",
+        }
+    return {
+        "table_desc": "### Table `{sch}`.`{tbl}` — structure (DESCRIBE)\n",
+        "table_idx": "### Table `{sch}`.`{tbl}` — indexes (SHOW INDEX)\n",
+        "isc": "## information_schema stats (TABLE_ROWS estimated; sizes in MB)\n",
+        "explain": "## EXPLAIN\n",
+    }
+
+
+def _progress_msgs(locale: str) -> dict[str, str]:
+    lo = (locale or "en").lower()
+    if lo.startswith("zh"):
+        return {
+            "no_tables": "▶ 未从 SQL 中解析到表名，将跳过表结构/索引/information_schema（仍执行 EXPLAIN）",
+            "no_tables_heading": "## 涉及表\n（未能自动解析表名，请结合 SQL 人工关注）",
+            "parsed": "▶ 已解析表: {tables}",
+            "desc_idx_done": "✓ 已获取 {sch}.{tbl} 表结构与索引",
+            "isc_done": "✓ 已从 information_schema 读取预估行数与表大小",
+            "explain_done": "✓ 已执行 EXPLAIN",
+        }
+    return {
+        "no_tables": "▶ No table names parsed from SQL; skipping table stats / indexes / information_schema (EXPLAIN still runs)",
+        "no_tables_heading": "## Tables involved\n(Could not auto-parse table names; review the SQL manually.)",
+        "parsed": "▶ Parsed tables: {tables}",
+        "desc_idx_done": "✓ Loaded schema and indexes for {sch}.{tbl}",
+        "isc_done": "✓ Loaded row estimates and sizes from information_schema",
+        "explain_done": "✓ EXPLAIN completed",
+    }
+
+
 def collect_sql_performance_facts(
     db: SQLDatabase,
     schema: str,
     sql: str,
+    *,
+    locale: str = "en",
 ) -> tuple[str, list[str]]:
     """
     收集事实材料（供 LLM），并返回进度文案列表。
@@ -141,12 +180,14 @@ def collect_sql_performance_facts(
     sql_ok = assert_safe_analysis_sql(sql)
     progress: list[str] = []
     parts: list[str] = []
+    msg = _progress_msgs(locale)
+    sec = _facts_section_labels(locale)
     refs = extract_table_refs(sql_ok, schema)
     if not refs:
-        progress.append("▶ 未从 SQL 中解析到表名，将跳过表结构/索引/information_schema（仍执行 EXPLAIN）")
-        parts.append("## 涉及表\n（未能自动解析表名，请结合 SQL 人工关注）")
+        progress.append(msg["no_tables"])
+        parts.append(msg["no_tables_heading"])
     else:
-        progress.append(f"▶ 已解析表: {', '.join(f'{s}.{t}' for s, t in refs)}")
+        progress.append(msg["parsed"].format(tables=", ".join(f"{s}.{t}" for s, t in refs)))
 
     # 1. 表结构 + 索引
     for sch, tbl in refs:
@@ -154,9 +195,9 @@ def collect_sql_performance_facts(
         full = f"`{se}`.`{te}`" if se else f"`{te}`"
         desc = _run(db, f"DESCRIBE {full}")
         idx = _run(db, f"SHOW INDEX FROM {full}")
-        parts.append(f"### 表 `{sch}`.`{tbl}` — 结构 (DESCRIBE)\n{desc}")
-        parts.append(f"### 表 `{sch}`.`{tbl}` — 索引 (SHOW INDEX)\n{idx}")
-        progress.append(f"✓ 已获取 {sch}.{tbl} 表结构与索引")
+        parts.append(sec["table_desc"].format(sch=sch, tbl=tbl) + desc)
+        parts.append(sec["table_idx"].format(sch=sch, tbl=tbl) + idx)
+        progress.append(msg["desc_idx_done"].format(sch=sch, tbl=tbl))
 
     # 2. information_schema 体量与预估行数
     if refs:
@@ -177,20 +218,20 @@ FROM information_schema.TABLES
 WHERE ({where}) AND TABLE_TYPE = 'BASE TABLE'
 """.strip()
         isc = _run(db, isc_q)
-        parts.append(f"## information_schema 表统计（TABLE_ROWS 为估计值；大小单位为 MB）\n{isc}")
-        progress.append("✓ 已从 information_schema 读取预估行数与表大小")
+        parts.append(sec["isc"] + isc)
+        progress.append(msg["isc_done"])
 
     # 3. EXPLAIN
     explain_sql = sql_ok if sql_ok.upper().startswith("EXPLAIN") else f"EXPLAIN {sql_ok}"
     explain = _run(db, explain_sql)
-    parts.append(f"## EXPLAIN 结果\n{explain}")
-    progress.append("✓ 已执行 EXPLAIN")
+    parts.append(sec["explain"] + explain)
+    progress.append(msg["explain_done"])
 
     bundle = "\n\n".join(parts)
     return bundle, progress
 
 
-SYNTH_SYSTEM_PROMPT = """你是一名 MySQL SQL 性能顾问。根据用户提供的「原始 SQL」和下方「采集到的客观数据」写一份简洁的中文分析报告。
+SYNTH_SYSTEM_PROMPT_ZH = """你是一名 MySQL SQL 性能顾问。根据用户提供的「原始 SQL」和下方「采集到的客观数据」写一份简洁的分析报告，**全文使用中文**。
 
 报告须包含：
 1. **执行计划解读**（type、key、rows、Extra 等含义，是否全表扫描、是否可用索引）
@@ -204,11 +245,46 @@ SYNTH_SYSTEM_PROMPT = """你是一名 MySQL SQL 性能顾问。根据用户提�
 - 5 分：可用但有明显风险（如较大行数估算、依赖 filesort/temporary）
 - 0～3 分：严重问题（如全表扫描大表、type=ALL 且 rows 很大等）
 
-**必须在回复末尾严格另起两行**，使用下面格式（不要改标签名，分数为 0～10 的整数；问题用中文分号分隔，无大问题则写「无」）：
+**必须在回复末尾严格另起两行**，使用下面格式（不要改标签名，分数为 0～10 的整数；问题用分号分隔，无大问题则 ISSUES 值为「无」）：
 <!--AIDBA_SQL_SCORE:7-->
 <!--AIDBA_SQL_ISSUES:问题摘要1;问题摘要2-->
 
 除上述两行外，可使用 Markdown 标题与表格，但不要重复输出这两行的说明文字。"""
+
+SYNTH_SYSTEM_PROMPT_EN = """You are a MySQL SQL performance advisor. Using the user's SQL and the collected facts below, write a concise report **entirely in English**.
+
+The report must include:
+1. **Execution plan** (meaning of type, key, rows, Extra; full scans; index usage)
+2. **Volume & cardinality**: using TABLE_ROWS and table sizes from information_schema, assess scan cost
+3. **Indexes & schema**: missing indexes, left-prefix rules, covering-index opportunities
+4. **Recommendations**: actionable rewrites or index suggestions (do NOT suggest INSERT/UPDATE/DELETE/DROP)
+5. **Main issues**: 2–5 bullet-style summaries
+
+Scoring (be objective):
+- 10: excellent plan (e.g. range/ref/const, reasonable rows, good index use)
+- 5: usable but risky (large row estimates, filesort/temporary)
+- 0–3: severe (e.g. ALL on a large table with huge rows)
+
+**You MUST end with exactly two extra lines** in this format (do not change tag names; score 0–10 integer; issues separated by semicolons; use **none** if there are no major issues):
+<!--AIDBA_SQL_SCORE:7-->
+<!--AIDBA_SQL_ISSUES:index missing on filter column; large rows examined-->
+
+Aside from these two lines, use Markdown headings/tables; do not repeat instructions for these lines."""
+
+# 默认导出英文（兼容旧 import 名）；main 应使用 build_synthesis_system_prompt
+SYNTH_SYSTEM_PROMPT = SYNTH_SYSTEM_PROMPT_EN
+
+
+def build_synthesis_system_prompt(locale: str) -> str:
+    lo = (locale or "en").lower()
+    if lo.startswith("zh"):
+        return SYNTH_SYSTEM_PROMPT_ZH
+    return SYNTH_SYSTEM_PROMPT_EN
+
+
+def _issues_raw_is_empty(raw: str) -> bool:
+    r = (raw or "").strip().lower()
+    return r in ("", "无", "none", "n/a", "na", "-", "—", "nil", "null")
 
 
 def parse_synthesis_footer(text: str) -> tuple[int | None, list[str]]:
@@ -225,7 +301,7 @@ def parse_synthesis_footer(text: str) -> tuple[int | None, list[str]]:
     m2 = re.search(r"<!--AIDBA_SQL_ISSUES:\s*([\s\S]*?)-->", text)
     if m2:
         raw = (m2.group(1) or "").strip()
-        if raw and raw != "无":
+        if raw and not _issues_raw_is_empty(raw):
             issues = [x.strip() for x in re.split(r"[;；]", raw) if x.strip()]
     return score, issues
 

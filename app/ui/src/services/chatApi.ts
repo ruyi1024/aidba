@@ -51,7 +51,8 @@ export function parseSqlPerfMetaFromText(text: string): SqlPerfMeta {
   let issues: string[] = []
   if (issuesM) {
     const raw = (issuesM[1] ?? '').trim()
-    if (raw && raw !== '无') {
+    const emptyIssues = /^(\s*|无|none|n\/a|na|-|—|nil|null)$/i.test(raw)
+    if (raw && !emptyIssues) {
       issues = raw
         .split(/[;；]/)
         .map((x) => x.trim())
@@ -261,7 +262,9 @@ export function streamSqlPerformance(
   callbacks: SqlPerformanceStreamCallbacks,
   abortControllerRef: { current?: AbortController },
   recordPerformance = true,
-  maxRetries = 3
+  maxRetries = 3,
+  /** 与界面语言一致；纯 SQL 无中文时决定报告语言 */
+  locale: 'en' | 'zh' = 'en'
 ): void {
   if (isDemoMode) {
     callbacks.onProgress?.('（演示模式）已模拟 EXPLAIN')
@@ -293,6 +296,7 @@ export function streamSqlPerformance(
         sql,
         datasource,
         record_performance: recordPerformance,
+        locale,
       }),
       async onopen(response) {
         if (abortControllerRef.current?.signal.aborted) {

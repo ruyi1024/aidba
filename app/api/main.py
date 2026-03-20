@@ -34,8 +34,9 @@ from llm_config import (
 )
 from langchain_core.messages import HumanMessage, SystemMessage
 from model.llm import get_llm
+from prompts.locale import resolve_sql_perf_locale
 from sql_performance_pipeline import (
-    SYNTH_SYSTEM_PROMPT,
+    build_synthesis_system_prompt,
     collect_sql_performance_facts,
     parse_synthesis_footer,
     strip_synthesis_machine_tags,
@@ -177,6 +178,8 @@ class SqlPerformanceStreamRequest(BaseModel):
     sql: str
     datasource: DatasourceInfo
     record_performance: bool = True
+    # UI 语言：en | zh；若 SQL 中含中文注释等则以自动推断为准
+    locale: str | None = None
 
 
 class Nl2SqlRequest(BaseModel):
@@ -696,6 +699,8 @@ async def sql_performance_stream(request: SqlPerformanceStreamRequest):
     if not sql:
         raise HTTPException(status_code=400, detail="sql 不能为空")
 
+    reply_locale = resolve_sql_perf_locale(sql, request.locale)
+
     async def event_generator():
         accumulated = ""
         try:
@@ -703,7 +708,9 @@ async def sql_performance_stream(request: SqlPerformanceStreamRequest):
             schema = str(ds.get("database") or "").strip()
 
             facts, progress_msgs = await asyncio.to_thread(
-                collect_sql_performance_facts, db, schema, sql
+                lambda: collect_sql_performance_facts(
+                    db, schema, sql, locale=reply_locale
+                )
             )
             for msg in progress_msgs:
                 yield {
@@ -711,12 +718,13 @@ async def sql_performance_stream(request: SqlPerformanceStreamRequest):
                     "data": json.dumps({"type": "progress", "content": msg}, ensure_ascii=False),
                 }
 
-            user_content = (
-                f"## 待分析 SQL\n```sql\n{sql}\n```\n\n## 采集数据\n{facts}"
-            )
+            if reply_locale.lower().startswith("zh"):
+                user_content = f"## 待分析 SQL\n```sql\n{sql}\n```\n\n## 采集数据\n{facts}"
+            else:
+                user_content = f"## SQL to analyze\n```sql\n{sql}\n```\n\n## Collected facts\n{facts}"
             llm = get_llm()
             messages = [
-                SystemMessage(content=SYNTH_SYSTEM_PROMPT),
+                SystemMessage(content=build_synthesis_system_prompt(reply_locale)),
                 HumanMessage(content=user_content),
             ]
             async for chunk in llm.astream(messages):

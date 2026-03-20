@@ -14,6 +14,7 @@ from database import (
 )
 from model.llm_sanitizer import get_sanitized_llm
 from prompts import SYSTEM_PROMPT_DBA
+from prompts.locale import agent_language_preamble, infer_locale_from_messages
 from tools import (
     get_mysql_connection_session_analysis,
     get_mysql_active_sessions,
@@ -77,7 +78,13 @@ def _create_agent(db):
         max_iterations=20,
         agent_executor_kwargs={
             "return_intermediate_steps": True,
-            "handle_parsing_errors": "模型输出格式有误，请直接调用工具并传入完整参数。get_mysql_desc_table 需 table_name；get_mysql_explain 需 sql；sql_db_query 需 query（如 SELECT * FROM datasource LIMIT 50）。不要先输出计划性文字。",
+            "handle_parsing_errors": (
+                "Invalid output: call tools with full arguments. "
+                "get_mysql_desc_table needs table_name; get_mysql_explain needs sql; "
+                "sql_db_query needs query (e.g. SELECT * FROM t LIMIT 50). "
+                "Do not output planning text first. "
+                "若为用户中文场景，请用中文简短说明后再调用工具。"
+            ),
         },
     )
 
@@ -97,7 +104,7 @@ def get_agent(datasource: dict[str, Any] | None = None):
     return _agent
 
 
-def _messages_to_input(messages: list[dict]) -> str:
+def _messages_to_input(messages: list[dict], *, user_label: str, assistant_label: str) -> str:
     """将聊天消息转为 agent 输入"""
     parts = []
     for m in messages:
@@ -106,18 +113,26 @@ def _messages_to_input(messages: list[dict]) -> str:
         if role == "system":
             continue  # 系统提示已在 agent 中
         if role == "user":
-            parts.append(f"用户: {content}")
+            parts.append(f"{user_label} {content}")
         elif role == "assistant":
-            parts.append(f"助手: {content}")
+            parts.append(f"{assistant_label} {content}")
     return "\n\n".join(parts) if parts else ""
+
+
+def _dialogue_labels(locale: str) -> tuple[str, str]:
+    if locale == "zh":
+        return "用户:", "助手:"
+    return "User:", "Assistant:"
 
 
 def run_agent(messages: list[dict], datasource: dict[str, Any] | None = None) -> str:
     """同步执行 agent，返回最终回复。datasource 可选，指定则连接到该数据源。"""
     agent = get_agent(datasource)
-    input_text = _messages_to_input(messages)
+    loc = infer_locale_from_messages(messages)
+    ul, al = _dialogue_labels(loc)
+    input_text = agent_language_preamble(loc) + _messages_to_input(messages, user_label=ul, assistant_label=al)
     if not input_text.strip():
-        return "请输入您的问题。"
+        return "Please enter your question." if loc != "zh" else "请输入您的问题。"
     if datasource:
         db = get_db(datasource)
         token_db = set_request_db(db)
@@ -133,6 +148,34 @@ def run_agent(messages: list[dict], datasource: dict[str, Any] | None = None) ->
 
 
 # 工具名到中文描述的映射，用于分析过程进度展示
+_TOOL_NAME_MAP_EN: dict[str, str] = {
+    "get_mysql_version": "Database version",
+    "get_mysql_status": "Server status",
+    "get_mysql_processlist": "Process list",
+    "get_mysql_connection_session_analysis": "Connection & session analysis",
+    "get_mysql_active_sessions": "Active sessions",
+    "get_mysql_waiting_sessions": "Waiting sessions",
+    "get_mysql_capacity": "Capacity",
+    "get_mysql_explain": "EXPLAIN",
+    "get_mysql_desc_table": "Table structure",
+    "get_mysql_metrics_analysis": "Metrics analysis",
+    "get_mysql_metrics_schema": "mysql_metrics schema",
+    "get_mysql_show_create_table": "SHOW CREATE TABLE",
+    "get_mysql_table_row_count": "Row counts",
+    "get_mysql_show_index": "Indexes",
+    "get_mysql_sensitive_meta": "Sensitive columns",
+    "get_mysql_sensitive_rule": "Sensitive rules",
+    "get_mysql_locks": "Locks",
+    "get_mysql_replication_status": "Replication",
+    "get_mysql_transactions": "Transactions",
+    "get_mysql_users": "Users",
+    "get_mysql_variable": "Variables",
+    "sql_db_list_tables": "List tables",
+    "sql_db_schema": "Schema",
+    "sql_db_query": "SQL query",
+    "sql_db_query_checker": "SQL checker",
+}
+
 _TOOL_NAME_MAP = {
     "get_mysql_version": "数据库版本",
     "get_mysql_status": "运行状态",
@@ -157,8 +200,10 @@ _TOOL_NAME_MAP = {
 }
 
 
-def _tool_display_name(name: str) -> str:
-    return _TOOL_NAME_MAP.get(name, name)
+def _tool_display_name(name: str, locale: str) -> str:
+    if locale == "zh":
+        return _TOOL_NAME_MAP.get(name, name)
+    return _TOOL_NAME_MAP_EN.get(name, _TOOL_NAME_MAP.get(name, name))
 
 
 async def stream_agent(
@@ -172,9 +217,11 @@ async def stream_agent(
     yield_progress=True 时，会 yield 进度信息 {"type": "progress", "content": "..."}。
     """
     agent = get_agent(datasource)
-    input_text = _messages_to_input(messages)
+    loc = infer_locale_from_messages(messages)
+    ul, al = _dialogue_labels(loc)
+    input_text = agent_language_preamble(loc) + _messages_to_input(messages, user_label=ul, assistant_label=al)
     if not input_text.strip():
-        yield "请输入您的问题。"
+        yield "Please enter your question." if loc != "zh" else "请输入您的问题。"
         return
 
     token_db = None
@@ -191,11 +238,17 @@ async def stream_agent(
             name = event.get("name", "")
 
             if yield_progress and kind == "on_tool_start":
-                desc = _tool_display_name(name)
-                yield {"type": "progress", "content": f"▶ 开始{desc}…"}
+                desc = _tool_display_name(name, loc)
+                if loc == "zh":
+                    yield {"type": "progress", "content": f"▶ 开始{desc}…"}
+                else:
+                    yield {"type": "progress", "content": f"▶ Starting {desc}…"}
             elif yield_progress and kind == "on_tool_end":
-                desc = _tool_display_name(name)
-                yield {"type": "progress", "content": f"✓ {desc}完成"}
+                desc = _tool_display_name(name, loc)
+                if loc == "zh":
+                    yield {"type": "progress", "content": f"✓ {desc}完成"}
+                else:
+                    yield {"type": "progress", "content": f"✓ {desc} done"}
             elif kind == "on_chat_model_stream":
                 data = event.get("data", {})
                 chunk = data.get("chunk")
