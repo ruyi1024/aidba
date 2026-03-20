@@ -153,6 +153,7 @@ aidba/
 ├── app/
 │   ├── api/          # FastAPI 后端（LangChain Agent、工具、流水线）
 │   └── ui/           # React 单页应用
+├── website/          # 开源官网（Vite + React，见 website/README.md）
 ├── docs/             # 产品与说明文档
 ├── scripts/          # SQL 初始化与迁移脚本
 ├── LICENSE           # GPL-3.0

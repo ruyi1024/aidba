@@ -10,6 +10,10 @@ import {
   SETTINGS_MESSAGES,
   type SettingsMessageKey,
 } from './settingsLocale'
+import {
+  DATA_PANEL_MESSAGES,
+  type DataPanelMessageKey,
+} from './workbenchLocale'
 
 export type AppLocale = 'en' | 'zh'
 
@@ -61,6 +65,7 @@ export type MessageKey =
   | 'login.error'
   | ChatMessageKey
   | SqlPerfMessageKey
+  | DataPanelMessageKey
   | SettingsMessageKey
 
 type Messages = Record<MessageKey, Record<AppLocale, string>>
@@ -118,6 +123,7 @@ export const MESSAGES: Messages = {
   'login.error': { en: 'Sign-in failed', zh: '登录失败' },
   ...CHAT_MESSAGES,
   ...SQL_PERF_MESSAGES,
+  ...DATA_PANEL_MESSAGES,
   ...SETTINGS_MESSAGES,
 }
 

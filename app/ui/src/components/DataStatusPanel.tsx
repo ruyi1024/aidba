@@ -17,6 +17,8 @@ import {
   DocumentTextRegular,
 } from '@fluentui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
+import { useLocale } from '../contexts/LocaleContext'
+import { formatMessage } from '../i18n/messages'
 import {
   LineChart,
   Line,
@@ -214,13 +216,6 @@ export interface DataStatusPanelProps {
   onCollapse?: () => void
 }
 
-const statusConfig: Record<WorkbenchStatus, { label: string; color: 'success' | 'warning' | 'danger' | 'informative'; icon: React.ReactNode }> = {
-  idle: { label: '就绪', color: 'informative', icon: <DatabaseRegular /> },
-  running: { label: '执行中', color: 'informative', icon: <Spinner size="tiny" /> },
-  success: { label: '成功', color: 'success', icon: <InfoRegular /> },
-  error: { label: '错误', color: 'danger', icon: <ErrorCircleRegular /> },
-}
-
 const PAGE_SIZES = [20, 50, 100, 200, 500]
 
 const CHART_COLORS = [
@@ -275,7 +270,9 @@ function SingleMetricChart({
               borderRadius: 6,
               border: `1px solid ${tokens.colorNeutralStroke2}`,
             }}
-            formatter={(value: unknown) => [String(value ?? ''), title] as [React.ReactNode, string]}
+            formatter={(value: unknown) =>
+              [String(value ?? ''), title] as [React.ReactNode, string]
+            }
             labelFormatter={(_, payload) =>
               payload?.[0]?.payload?.fullTime ?? ''
             }
@@ -295,6 +292,7 @@ function SingleMetricChart({
 }
 
 function ConnectionSessionChartRender({ data }: { data: ConnectionChartData }) {
+  const { t } = useLocale()
   if (data.error) {
     return (
       <div style={{ padding: 16, color: tokens.colorStatusDangerForeground1, fontSize: 13 }}>
@@ -303,20 +301,25 @@ function ConnectionSessionChartRender({ data }: { data: ConnectionChartData }) {
     )
   }
   const barData = [
-    { name: '最大连接数', value: data.maxConnections },
-    { name: '当前总连接', value: data.threadsConnected },
-    { name: '活动会话', value: data.activeSessions },
-    { name: '等待会话', value: data.waitingSessions },
-    { name: '可用槽位', value: data.availableConnections },
+    { name: t('dataPanel.chart.conn.maxConnections'), value: data.maxConnections },
+    { name: t('dataPanel.chart.conn.totalConnections'), value: data.threadsConnected },
+    { name: t('dataPanel.chart.conn.activeSessions'), value: data.activeSessions },
+    { name: t('dataPanel.chart.conn.waitingSessions'), value: data.waitingSessions },
+    { name: t('dataPanel.chart.conn.availableSlots'), value: data.availableConnections },
   ]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ fontSize: 12, color: tokens.colorNeutralForeground2 }}>
-        实例 {data.host}:{data.port} · 连接与会话核心指标
+        {formatMessage(t('dataPanel.chart.conn.subtitle'), {
+          host: data.host,
+          port: String(data.port),
+        })}
       </div>
       <div style={{ fontSize: 12, color: tokens.colorNeutralForeground1 }}>
-        连接槽位已用：<strong>{data.usagePercent}%</strong> &nbsp;|&nbsp; 可用占比：
-        <strong>{data.availablePercent}%</strong>
+        {formatMessage(t('dataPanel.chart.conn.usageLine'), {
+          used: String(data.usagePercent),
+          avail: String(data.availablePercent),
+        })}
       </div>
       <div style={{ width: '100%', height: 320 }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -325,7 +328,7 @@ function ConnectionSessionChartRender({ data }: { data: ConnectionChartData }) {
             <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={60} />
             <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
             <Tooltip
-              formatter={(v: number) => [v, '数值']}
+              formatter={(v: number) => [v, t('dataPanel.chart.tooltipValue')]}
               labelFormatter={(label) => String(label)}
             />
             <Bar dataKey="value" fill={tokens.colorBrandBackground} radius={[4, 4, 0, 0]} />
@@ -337,6 +340,7 @@ function ConnectionSessionChartRender({ data }: { data: ConnectionChartData }) {
 }
 
 function MetricsChartRender({ data }: { data: MetricsChartData }) {
+  const { t } = useLocale()
   if (data.error && data.datasets.length === 0) {
     return (
       <div style={{ padding: 16, color: tokens.colorStatusDangerForeground1, fontSize: 13 }}>
@@ -347,14 +351,14 @@ function MetricsChartRender({ data }: { data: MetricsChartData }) {
   if (data.times.length === 0 || data.datasets.length === 0) {
     return (
       <div style={{ padding: 16, color: tokens.colorNeutralForeground3, fontSize: 13 }}>
-        暂无指标数据
+        {t('dataPanel.chart.metrics.empty')}
       </div>
     )
   }
-  const chartData = data.times.map((t, i) => {
+  const chartData = data.times.map((timeStr, i) => {
     const point: Record<string, string | number> = {
-      time: t.slice(-8),
-      fullTime: t,
+      time: timeStr.slice(-8),
+      fullTime: timeStr,
     }
     data.datasets.forEach((ds) => {
       point[ds.metricName] = ds.values[i] ?? 0
@@ -364,7 +368,10 @@ function MetricsChartRender({ data }: { data: MetricsChartData }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ fontSize: 12, color: tokens.colorNeutralForeground2 }}>
-        实例 {data.host}:{data.port} · 近 10 分钟
+        {formatMessage(t('dataPanel.chart.metrics.subtitle'), {
+          host: data.host,
+          port: String(data.port),
+        })}
       </div>
       <div
         style={{
@@ -390,6 +397,7 @@ function MetricsChartRender({ data }: { data: MetricsChartData }) {
 
 function DataTableRender({ table }: { table: DataTable }) {
   const classes = useStyles()
+  const { t } = useLocale()
   const { columns, rows } = table
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
@@ -434,10 +442,14 @@ function DataTableRender({ table }: { table: DataTable }) {
       </div>
       <div className={classes.pagination}>
         <span>
-          第 {startRow + 1}-{endRow} 条，共 {totalRows} 条
+          {formatMessage(t('dataPanel.pagination.range'), {
+            start: String(startRow + 1),
+            end: String(endRow),
+            total: String(totalRows),
+          })}
         </span>
         <div className={classes.paginationControls}>
-          <span>每页</span>
+          <span>{t('dataPanel.pagination.perPage')}</span>
           <select
             value={pageSize}
             onChange={(e) => handlePageSizeChange(Number(e.target.value))}
@@ -460,7 +472,7 @@ function DataTableRender({ table }: { table: DataTable }) {
             disabled={currentPage <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
-            上一页
+            {t('dataPanel.pagination.prev')}
           </Button>
           <span>
             {currentPage} / {totalPages}
@@ -471,7 +483,7 @@ function DataTableRender({ table }: { table: DataTable }) {
             disabled={currentPage >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           >
-            下一页
+            {t('dataPanel.pagination.next')}
           </Button>
         </div>
       </div>
@@ -481,10 +493,23 @@ function DataTableRender({ table }: { table: DataTable }) {
 
 export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCollapse }: DataStatusPanelProps) {
   const classes = useStyles()
+  const { t } = useLocale()
   const [activeTab, setActiveTab] = useState<TabId>('data')
 
+  const statusConfig = useMemo<
+    Record<WorkbenchStatus, { label: string; color: 'success' | 'warning' | 'danger' | 'informative'; icon: React.ReactNode }>
+  >(
+    () => ({
+      idle: { label: t('dataPanel.status.idle'), color: 'informative', icon: <DatabaseRegular /> },
+      running: { label: t('dataPanel.status.running'), color: 'informative', icon: <Spinner size="tiny" /> },
+      success: { label: t('dataPanel.status.success'), color: 'success', icon: <InfoRegular /> },
+      error: { label: t('dataPanel.status.error'), color: 'danger', icon: <ErrorCircleRegular /> },
+    }),
+    [t]
+  )
+
   const { tables, charts, connectionCharts, texts, statuses, errors } = useMemo(() => {
-    const t: DataTable[] = []
+    const tableList: DataTable[] = []
     const c: MetricsChartData[] = []
     const cc: ConnectionChartData[] = []
     const txt: string[] = []
@@ -492,7 +517,7 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
     const err: string[] = []
     for (const r of results) {
       if (r.type === 'table' && typeof r.content === 'object' && 'columns' in r.content) {
-        t.push(r.content as DataTable)
+        tableList.push(r.content as DataTable)
       } else if (r.type === 'chart' && typeof r.content === 'object' && r.content !== null) {
         const ch = r.content as Record<string, unknown>
         if (ch.kind === 'connection') {
@@ -508,7 +533,7 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
         err.push(r.content)
       }
     }
-    return { tables: t, charts: c, connectionCharts: cc, texts: txt, statuses: st, errors: err }
+    return { tables: tableList, charts: c, connectionCharts: cc, texts: txt, statuses: st, errors: err }
   }, [results])
 
   const chartCount = charts.length + connectionCharts.length
@@ -528,7 +553,7 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
       <div className={classes.header}>
         <div className={classes.headerTitle}>
           <TableRegular />
-          数据与状态
+          {t('dataPanel.title')}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {onCollapse && (
@@ -536,7 +561,7 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
               appearance="subtle"
               size="small"
               icon={<PanelRightContractRegular />}
-              title="收起"
+              title={t('dataPanel.collapse')}
               onClick={onCollapse}
             />
           )}
@@ -547,7 +572,7 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
             className={classes.statusBadge}
             icon={isLoading ? <Spinner size="tiny" /> : (statusInfo.icon as React.ReactElement)}
           >
-            {isLoading ? '加载中' : statusInfo.label}
+            {isLoading ? t('dataPanel.loading') : statusInfo.label}
           </Badge>
         </div>
       </div>
@@ -559,12 +584,8 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
               <div className={classes.emptyIcon}>
                 <DatabaseRegular />
               </div>
-              <div>
-                在此查看 AI 对话产生的数据与执行状态
-              </div>
-              <div style={{ fontSize: 12 }}>
-                输入 SQL 查询、系统分析等指令，结果将在此展示
-              </div>
+              <div>{t('dataPanel.empty.line1')}</div>
+              <div style={{ fontSize: 12 }}>{t('dataPanel.empty.line2')}</div>
             </div>
           </div>
         ) : (
@@ -577,7 +598,8 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
                 icon={<TableRegular />}
                 onClick={() => setActiveTab('data')}
               >
-                数据 {tables.length > 0 ? `(${tables.length})` : ''}
+                {t('dataPanel.tab.data')}
+                {tables.length > 0 ? ` (${tables.length})` : ''}
               </Button>
               {chartCount > 0 && (
                 <Button
@@ -587,7 +609,7 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
                   icon={<TableRegular />}
                   onClick={() => setActiveTab('chart')}
                 >
-                  图表 ({chartCount})
+                  {t('dataPanel.tab.chart')} ({chartCount})
                 </Button>
               )}
               <Button
@@ -597,7 +619,10 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
                 icon={<DocumentTextRegular />}
                 onClick={() => setActiveTab('log')}
               >
-                日志 {(statuses.length + texts.length) > 0 ? ` (${statuses.length + texts.length})` : ''}
+                {t('dataPanel.tab.log')}
+                {(statuses.length + texts.length) > 0
+                  ? ` (${statuses.length + texts.length})`
+                  : ''}
               </Button>
               {hasErrors && (
                 <Button
@@ -607,7 +632,7 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
                   icon={<ErrorCircleRegular />}
                   onClick={() => setActiveTab('error')}
                 >
-                  错误 ({errors.length})
+                  {t('dataPanel.tab.error')} ({errors.length})
                 </Button>
               )}
             </div>
@@ -616,13 +641,15 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
                 tables.length === 0 && chartCount === 0 ? (
                   <div className={classes.emptyState}>
                     <div className={classes.emptyIcon}><TableRegular /></div>
-                    暂无表格数据
+                    {t('dataPanel.noTableData')}
                   </div>
                 ) : (
                   <>
                     {tables.map((table, i) => (
                       <div key={`t-${i}`}>
-                        <div className={classes.sectionTitle}>结果集 #{i + 1}</div>
+                        <div className={classes.sectionTitle}>
+                          {formatMessage(t('dataPanel.resultSet'), { n: String(i + 1) })}
+                        </div>
                         <DataTableRender table={table} />
                       </div>
                     ))}
@@ -634,14 +661,20 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
                   {connectionCharts.map((chart, i) => (
                     <div key={`conn-${i}`}>
                       <div className={classes.sectionTitle}>
-                        连接与会话分析 {connectionCharts.length > 1 ? `#${i + 1}` : ''}
+                        {connectionCharts.length > 1
+                          ? formatMessage(t('dataPanel.section.connectionIndexed'), {
+                              n: String(i + 1),
+                            })
+                          : t('dataPanel.section.connection')}
                       </div>
                       <ConnectionSessionChartRender data={chart} />
                     </div>
                   ))}
                   {charts.map((chart, i) => (
                     <div key={`met-${i}`}>
-                      <div className={classes.sectionTitle}>监控指标趋势 #{i + 1}</div>
+                      <div className={classes.sectionTitle}>
+                        {formatMessage(t('dataPanel.section.metrics'), { n: String(i + 1) })}
+                      </div>
                       <MetricsChartRender data={chart} />
                     </div>
                   ))}
@@ -654,13 +687,13 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
                       <InfoRegular /> {s}
                     </div>
                   ))}
-                  {texts.map((t, i) => (
+                  {texts.map((text, i) => (
                     <div key={`t-${i}`} className={classes.textBlock}>
-                      {t}
+                      {text}
                     </div>
                   ))}
                   {statuses.length === 0 && texts.length === 0 && (
-                    <div className={classes.emptyState}>暂无日志</div>
+                    <div className={classes.emptyState}>{t('dataPanel.log.empty')}</div>
                   )}
                 </>
               )}
@@ -668,7 +701,7 @@ export function DataStatusPanel({ results = [], status = 'idle', isLoading, onCo
                 errors.map((e, i) => (
                   <MessageBar key={i} intent="error">
                     <MessageBarBody>
-                      <MessageBarTitle>错误</MessageBarTitle>
+                      <MessageBarTitle>{t('dataPanel.error.title')}</MessageBarTitle>
                       {e}
                     </MessageBarBody>
                   </MessageBar>

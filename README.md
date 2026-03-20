@@ -152,6 +152,7 @@ aidba/
 ├── app/
 │   ├── api/          # FastAPI backend (LangChain agent, tools, pipelines)
 │   └── ui/           # React SPA
+├── website/          # Open-source landing site (Vite + React — see website/README.md)
 ├── docs/             # Product & design notes
 ├── scripts/          # SQL migrations / seeds
 ├── LICENSE           # GPL-3.0
