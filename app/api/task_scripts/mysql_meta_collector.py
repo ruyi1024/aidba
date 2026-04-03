@@ -9,7 +9,7 @@ MySQL 元数据采集脚本 - 采集 MySQL 数据库、表、字段元数据
 运行方式：python -m task_scripts.mysql_meta_collector
 或由调度器通过 subprocess 调用
 
-前置条件：需先在 ai_dba 库执行 scripts/meta_tables.sql 创建 meta_database、meta_table、meta_column 表
+前置条件：需先在 ai_dba 库执行 scripts/01_schema.sql 创建 meta_database、meta_table、meta_column 表
 """
 
 import sys
@@ -295,7 +295,7 @@ def _ensure_meta_tables(ai_conn: pymysql.Connection) -> bool:
                 )
                 if not cur.fetchone():
                     print(
-                        f"[mysql_meta_collector] 表 {tbl} 不存在，请先执行 scripts/meta_tables.sql 建表",
+                        f"[mysql_meta_collector] 表 {tbl} 不存在，请先执行 scripts/01_schema.sql 建表",
                         file=sys.stderr,
                     )
                     return False

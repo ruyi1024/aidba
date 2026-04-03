@@ -19,9 +19,11 @@ from datasource import (
     delete_datasource,
     get_datasource_by_id,
     get_datasource_credentials,
+    get_datasource_password_plain_by_id,
     get_datasources,
     list_datasources_for_config,
     update_datasource,
+    verify_mysql_like_connection,
 )
 from datasource_type import list_datasource_types
 from metrics import get_metrics_timeseries
@@ -29,8 +31,12 @@ from connection_stats import fetch_connection_stats_for_instance
 from llm_config import (
     create_llm_model,
     delete_llm_model,
+    get_llm_defaults,
+    get_llm_model_api_key_by_id,
     list_llm_models,
+    set_llm_defaults,
     update_llm_model,
+    verify_openai_compatible_chat,
 )
 from langchain_core.messages import HumanMessage, SystemMessage
 from model.llm import get_llm
@@ -61,9 +67,9 @@ from user_config import (
     list_users,
     update_user,
 )
+from email_config import get_email_config, save_email_config
 from task_log import list_task_logs
 from meta import get_schema_context
-from model.llm import get_llm
 import re
 
 
@@ -127,7 +133,6 @@ class LlmModelCreate(BaseModel):
     apiBase: str
     apiKey: str = ""
     modelName: str
-    isDefault: bool = False
 
 
 class LlmModelUpdate(BaseModel):
@@ -135,7 +140,11 @@ class LlmModelUpdate(BaseModel):
     apiBase: str
     apiKey: str = ""
     modelName: str
-    isDefault: bool = False
+
+
+class LlmDefaultsUpdate(BaseModel):
+    workbenchModelId: str = ""
+    sqlPerformanceModelId: str = ""
 
 
 class ScheduledTaskCreate(BaseModel):
@@ -156,6 +165,13 @@ class ScheduledTaskUpdate(BaseModel):
     taskType: str = "inspection"
     scriptPath: str | None = ""
     enable: bool = True
+
+
+class EmailConfigPut(BaseModel):
+    smtpHost: str = ""
+    smtpPort: str = "465"
+    email: str = ""
+    password: str = ""
 
 
 class LoginRequest(BaseModel):
@@ -287,6 +303,17 @@ async def create_datasource_api(body: DatasourceCreate):
         raise HTTPException(status_code=400, detail="主机不能为空")
     if not body.user.strip():
         raise HTTPException(status_code=400, detail="用户名不能为空")
+    ds_type = (body.datasourceType or "mysql").strip() or "mysql"
+    try:
+        verify_mysql_like_connection(
+            body.host,
+            body.port,
+            body.user,
+            body.password,
+            ds_type,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     result = create_datasource(
         name=body.name,
         host=body.host,
@@ -310,6 +337,20 @@ async def update_datasource_api(ds_id: int, body: DatasourceUpdate):
         raise HTTPException(status_code=400, detail="主机不能为空")
     if not body.user.strip():
         raise HTTPException(status_code=400, detail="用户名不能为空")
+    if not get_datasource_by_id(ds_id):
+        raise HTTPException(status_code=404, detail="数据源不存在")
+    ds_type = (body.datasourceType or "mysql").strip() or "mysql"
+    eff_pw = body.password.strip() if body.password.strip() else get_datasource_password_plain_by_id(ds_id)
+    try:
+        verify_mysql_like_connection(
+            body.host,
+            body.port,
+            body.user,
+            eff_pw,
+            ds_type,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     result = update_datasource(
         ds_id=ds_id,
         name=body.name,
@@ -412,10 +453,47 @@ async def delete_user_api(user_id: int):
     return {"ok": True}
 
 
+@app.get("/api/v1/config/email")
+async def get_email_config_api():
+    """获取邮箱（SMTP）配置（不含密码原文）"""
+    return get_email_config()
+
+
+@app.put("/api/v1/config/email")
+async def put_email_config_api(body: EmailConfigPut):
+    """更新邮箱配置；保存前会检测 SMTP 连接与认证"""
+    try:
+        return save_email_config(
+            smtp_host=body.smtpHost,
+            smtp_port=body.smtpPort or "465",
+            email=body.email,
+            password=body.password,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"保存邮箱配置失败：{e}") from e
+
+
 @app.get("/api/v1/config/models")
 async def list_models_api():
     """获取模型配置列表"""
     return list_llm_models()
+
+
+@app.get("/api/v1/config/llm-defaults")
+async def get_llm_defaults_api():
+    """获取场景默认模型（AI 工作台 / AI SQL 性能分析）"""
+    return get_llm_defaults()
+
+
+@app.put("/api/v1/config/llm-defaults")
+async def put_llm_defaults_api(body: LlmDefaultsUpdate):
+    """设置场景默认模型（两个场景均须指定已启用的模型）"""
+    try:
+        return set_llm_defaults(body.workbenchModelId, body.sqlPerformanceModelId)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @app.post("/api/v1/config/models")
@@ -423,12 +501,19 @@ async def create_model_api(body: LlmModelCreate):
     """新增模型配置"""
     if not body.name.strip() or not body.apiBase.strip() or not body.modelName.strip():
         raise HTTPException(status_code=400, detail="name、apiBase、modelName 不能为空")
+    try:
+        verify_openai_compatible_chat(
+            body.apiBase,
+            body.apiKey or "",
+            body.modelName,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     result = create_llm_model(
         name=body.name,
         api_base=body.apiBase,
         api_key=body.apiKey,
         model_name=body.modelName,
-        is_default=body.isDefault,
     )
     if not result:
         raise HTTPException(status_code=500, detail="创建失败")
@@ -440,13 +525,21 @@ async def update_model_api(model_id: int, body: LlmModelUpdate):
     """更新模型配置"""
     if not body.name.strip() or not body.apiBase.strip() or not body.modelName.strip():
         raise HTTPException(status_code=400, detail="name、apiBase、modelName 不能为空")
+    eff_key = body.apiKey.strip() if body.apiKey.strip() else get_llm_model_api_key_by_id(model_id)
+    try:
+        verify_openai_compatible_chat(
+            body.apiBase,
+            eff_key,
+            body.modelName,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     result = update_llm_model(
         model_id=model_id,
         name=body.name,
         api_base=body.apiBase,
-        api_key=body.apiKey,
+        api_key=eff_key,
         model_name=body.modelName,
-        is_default=body.isDefault,
     )
     if not result:
         raise HTTPException(status_code=404, detail="模型不存在或更新失败")
@@ -722,7 +815,7 @@ async def sql_performance_stream(request: SqlPerformanceStreamRequest):
                 user_content = f"## 待分析 SQL\n```sql\n{sql}\n```\n\n## 采集数据\n{facts}"
             else:
                 user_content = f"## SQL to analyze\n```sql\n{sql}\n```\n\n## Collected facts\n{facts}"
-            llm = get_llm()
+            llm = get_llm("sql_performance")
             messages = [
                 SystemMessage(content=build_synthesis_system_prompt(reply_locale)),
                 HumanMessage(content=user_content),

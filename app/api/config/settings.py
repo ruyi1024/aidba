@@ -21,10 +21,7 @@ def get_settings() -> "Settings":
 class Settings:
     """应用配置"""
 
-    # LLM（OpenAI 兼容格式）
-    llm_api_url: str
-    llm_api_key: str
-    llm_model: str
+    # LLM 调用参数（模型与密钥只在 Web「配置 → 模型」及库表中维护）
     llm_temperature: float
     llm_max_tokens: int
     llm_proxy: str | None  # 代理，如 http://127.0.0.1:7890
@@ -43,9 +40,6 @@ class Settings:
     api_port: int
 
     def __init__(self) -> None:
-        self.llm_api_url = _get_env("LLM_API_URL", "https://api.deepseek.com/v1")
-        self.llm_api_key = _get_env("LLM_API_KEY", _get_env("DEEPSEEK_API_KEY", ""))
-        self.llm_model = _get_env("LLM_MODEL", _get_env("DEEPSEEK_MODEL", "deepseek-chat"))
         self.llm_temperature = float(_get_env("LLM_TEMPERATURE", _get_env("DEEPSEEK_TEMPERATURE", "0")))
         self.llm_max_tokens = int(_get_env("LLM_MAX_TOKENS", _get_env("DEEPSEEK_MAX_TOKENS", "4096")))
         self.llm_proxy = _get_env("LLM_PROXY", _get_env("OPENAI_PROXY", _get_env("HTTP_PROXY", ""))) or None

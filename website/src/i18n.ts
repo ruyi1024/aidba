@@ -89,7 +89,7 @@ export const COPY: Record<SiteLocale, SiteCopy> = {
       readmeZh: 'README (中文)',
     },
     hero: {
-      badge: 'Open Source · GPL-3.0',
+      badge: 'Open Source · Apache-2.0',
       tagline: 'AI Database Administrator',
       desc:
         'An intelligent workbench for natural-language MySQL operations — stream chat with a LangChain SQL agent, read-only diagnostics, metrics & connection analysis, and a dedicated SQL performance pipeline with scoring and issue tags.',
@@ -173,13 +173,13 @@ MySQL (app metadata + optional target instances)`,
     },
     cta: {
       title: 'Built for DBAs who ship',
-      body: 'Open source under GPL-3.0. Star the repo, open issues, and extend tools for your organization.',
+      body: 'Open source under Apache-2.0. Star the repo, open issues, and extend tools for your organization.',
       star: 'Star on GitHub',
     },
     footer: {
       tagline: ' · AI Database Administrator',
       readmeZh: 'README (ZH)',
-      license: 'GPL-3.0',
+      license: 'Apache-2.0',
     },
   },
   zh: {
@@ -201,7 +201,7 @@ MySQL (app metadata + optional target instances)`,
       readmeZh: '中文 README',
     },
     hero: {
-      badge: '开源 · GPL-3.0',
+      badge: '开源 · Apache-2.0',
       tagline: 'AI Database Administrator（AI 数据库管理员）',
       desc:
         '面向自然语言 MySQL 场景的智能工作台：流式对话与 LangChain SQL Agent、只读诊断、指标与连接分析，以及专用的 SQL 性能流水线（打分与问题标签，可持久化）。',
@@ -283,13 +283,13 @@ MySQL（应用元数据 + 可选目标实例）`,
     },
     cta: {
       title: '为能落地的 DBA 而设计',
-      body: 'GPL-3.0 开源。欢迎 Star、提 Issue，并按组织需求扩展工具。',
+      body: 'Apache-2.0 开源。欢迎 Star、提 Issue，并按组织需求扩展工具。',
       star: '在 GitHub 上 Star',
     },
     footer: {
       tagline: ' · AI 数据库管理员',
       readmeZh: '中文 README',
-      license: 'GPL-3.0',
+      license: 'Apache-2.0',
     },
   },
 }

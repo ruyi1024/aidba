@@ -13,8 +13,8 @@ Place executable Python scripts in this directory. In **Task configuration** (Se
 | Script | Description |
 |--------|-------------|
 | `inspection.py` | Sample DB inspection (placeholder / TBD) |
-| `mysql_metrics_collector.py` | Collects MySQL metrics into `mysql_metrics`; run `scripts/mysql_metrics.sql` first |
-| `mysql_meta_collector.py` | Collects MySQL metadata (DBs, tables, columns); run `scripts/meta_tables.sql` first |
+| `mysql_metrics_collector.py` | Collects MySQL metrics into `mysql_metrics`; run `scripts/01_schema.sql` first |
+| `mysql_meta_collector.py` | Collects MySQL metadata (DBs, tables, columns); run `scripts/01_schema.sql` first |
 
 ## Example
 

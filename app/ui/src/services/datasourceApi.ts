@@ -32,6 +32,20 @@ export interface DatasourceTypeItem {
 
 const apiOrigin = import.meta.env.VITE_API_ORIGIN ?? ''
 
+function httpDetail(errBody: unknown, fallback: string): string {
+  if (!errBody || typeof errBody !== 'object') return fallback
+  const detail = (errBody as { detail?: unknown }).detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    const parts = detail.map((d) => {
+      if (d && typeof d === 'object' && 'msg' in d) return String((d as { msg: unknown }).msg)
+      return String(d)
+    })
+    return parts.join('; ') || fallback
+  }
+  return fallback
+}
+
 /** 获取数据源列表（用于对话、SQL 执行等，仅启用） */
 export async function fetchDatasources(): Promise<Datasource[]> {
   const url = `${apiOrigin}/api/v1/datasources`
@@ -125,7 +139,7 @@ export async function createDatasource(
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
-    throw new Error((err as { detail?: string })?.detail ?? `创建失败：${res.statusText}`)
+    throw new Error(httpDetail(err, `创建失败：${res.statusText}`))
   }
   const d = (await res.json()) as Record<string, unknown>
   return {
@@ -158,7 +172,7 @@ export async function updateDatasource(
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
-    throw new Error((err as { detail?: string })?.detail ?? `更新失败：${res.statusText}`)
+    throw new Error(httpDetail(err, `更新失败：${res.statusText}`))
   }
   const d = (await res.json()) as Record<string, unknown>
   return {

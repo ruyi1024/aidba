@@ -13,8 +13,8 @@
 | 脚本 | 说明 |
 |------|------|
 | `inspection.py` | 数据库巡检示例（待实现 / 占位） |
-| `mysql_metrics_collector.py` | MySQL 监控指标采集并写入本地库；需先执行 `scripts/mysql_metrics.sql` 建表 |
-| `mysql_meta_collector.py` | MySQL 元数据采集（库、表、字段）；需先执行 `scripts/meta_tables.sql` 建表 |
+| `mysql_metrics_collector.py` | MySQL 监控指标采集并写入本地库；需先执行 `scripts/01_schema.sql` 建表 |
+| `mysql_meta_collector.py` | MySQL 元数据采集（库、表、字段）；需先执行 `scripts/01_schema.sql` 建表 |
 
 ## 示例
 

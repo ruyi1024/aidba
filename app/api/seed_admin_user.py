@@ -34,7 +34,7 @@ def main():
                 (settings.mysql_database,),
             )
             if not cur.fetchone():
-                print("users 表不存在，请先执行 scripts/users.sql")
+                print("users 表不存在，请先执行 scripts/01_schema.sql")
                 sys.exit(1)
             cur.execute("SELECT COUNT(*) AS cnt FROM users")
             if cur.fetchone()["cnt"] > 0:

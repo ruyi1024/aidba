@@ -9,6 +9,9 @@ import pymysql
 from config import settings
 from crypto_util import decrypt_password, encrypt_password
 
+# 使用 PyMySQL 即可建立连接的类型（MySQL 协议）
+MYSQL_LIKE_TYPES = frozenset({"mysql", "greatsql", "tidb", "doris"})
+
 
 def _get_connection():
     """获取连接 ai_dba 的 pymysql 连接"""
@@ -82,6 +85,69 @@ def get_datasource_credentials(host: str, port: int) -> dict[str, Any] | None:
         }
     except Exception:
         return None
+
+
+def verify_mysql_like_connection(
+    host: str,
+    port: int,
+    user: str,
+    password: str,
+    datasource_type: str = "mysql",
+    *,
+    timeout: int = 8,
+) -> None:
+    """
+    对 MySQL 协议类数据源做连接检测（TCP + 认证）。
+    非 mysql/greatsql/tidb/doris 的类型跳过检测。
+    """
+    t = (datasource_type or "mysql").strip().lower()
+    if t not in MYSQL_LIKE_TYPES:
+        return
+    h = (host or "").strip()
+    u = (user or "").strip()
+    if not h:
+        raise ValueError("主机地址不能为空")
+    if not u:
+        raise ValueError("用户名不能为空")
+    p = int(port) if port is not None else 3306
+    if p <= 0 or p > 65535:
+        raise ValueError("端口无效")
+    try:
+        conn = pymysql.connect(
+            host=h,
+            port=p,
+            user=u,
+            password=password or "",
+            connect_timeout=timeout,
+            read_timeout=timeout,
+            write_timeout=timeout,
+            charset="utf8mb4",
+        )
+        try:
+            conn.ping(reconnect=False)
+        finally:
+            conn.close()
+    except pymysql.Error as e:
+        raise ValueError(f"MySQL 连接失败：{e}") from e
+    except OSError as e:
+        raise ValueError(f"无法连接数据库服务器（{h}:{p}）：{e}") from e
+
+
+def get_datasource_password_plain_by_id(ds_id: int) -> str:
+    """读取已保存的明文密码（用于更新时留空密码框仍可做连接检测）。"""
+    try:
+        conn = _get_connection()
+        try:
+            with conn.cursor(pymysql.cursors.DictCursor) as cur:
+                cur.execute("SELECT pass FROM datasource WHERE id = %s LIMIT 1", (ds_id,))
+                row = cur.fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return ""
+        return decrypt_password(str(row.get("pass") or ""))
+    except Exception:
+        return ""
 
 
 def _fallback_datasources() -> list[dict[str, Any]]:

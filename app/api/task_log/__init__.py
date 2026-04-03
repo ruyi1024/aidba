@@ -1,12 +1,29 @@
 """
 定时任务执行日志 - 读写 scheduled_task_log 表
+
+时间与耗时均使用 MySQL UTC_TIMESTAMP(3)，避免 start_time（原先用 UTC）与 end_time（若用 NOW 则为
+会话本地时区）混用导致 duration_ms 固定偏差约 8 小时等问题。
 """
-from datetime import datetime
 from typing import Any
 
 import pymysql
 
 from config import settings
+
+
+def _utc_naive_datetime_to_api_iso(value: Any) -> str:
+    """
+    库中 start_time / end_time 按 UTC 写入（UTC_TIMESTAMP），pymysql 读出为无时区 datetime。
+    若仅 isoformat() 无后缀，浏览器会当作本地时间解析，在东八区等会偏 8 小时；此处补 Z 表示 UTC。
+    """
+    if value is None:
+        return ""
+    if hasattr(value, "isoformat"):
+        body = value.isoformat(sep="T")
+        if body.endswith("+00:00"):
+            return body[:-6] + "Z"
+        return f"{body}Z"
+    return str(value or "")
 
 
 def _get_connection():
@@ -32,14 +49,13 @@ def insert_task_log_start(
     try:
         conn = _get_connection()
         try:
-            now = datetime.utcnow()
             with conn.cursor() as cur:
                 cur.execute(
                     """
                     INSERT INTO scheduled_task_log (task_id, task_name, script_path, start_time, status)
-                    VALUES (%s, %s, %s, %s, 'running')
+                    VALUES (%s, %s, %s, UTC_TIMESTAMP(3), 'running')
                     """,
-                    (task_id, task_name, script_path, now),
+                    (task_id, task_name, script_path),
                 )
                 conn.commit()
                 return cur.lastrowid
@@ -67,8 +83,8 @@ def update_task_log_finish(
                 cur.execute(
                     """
                     UPDATE scheduled_task_log
-                    SET end_time = NOW(3), status = %s, execute_log = %s,
-                        duration_ms = TIMESTAMPDIFF(SECOND, start_time, NOW(3)) * 1000
+                    SET end_time = UTC_TIMESTAMP(3), status = %s, execute_log = %s,
+                        duration_ms = TIMESTAMPDIFF(MICROSECOND, start_time, UTC_TIMESTAMP(3)) DIV 1000
                     WHERE id = %s
                     """,
                     (status, (execute_log or "")[:65535], log_id),
@@ -112,17 +128,18 @@ def list_task_logs(
                 rows = cur.fetchall()
             result = []
             for row in rows:
+                gmt = row.get("gmt_create")
                 result.append({
                     "id": str(row.get("id", "")),
                     "taskId": str(row.get("task_id", "")),
                     "taskName": str(row.get("task_name") or ""),
                     "scriptPath": str(row.get("script_path") or ""),
-                    "startTime": row.get("start_time").isoformat() if hasattr(row.get("start_time"), "isoformat") else str(row.get("start_time") or ""),
-                    "endTime": row.get("end_time").isoformat() if row.get("end_time") and hasattr(row.get("end_time"), "isoformat") else (str(row.get("end_time")) if row.get("end_time") else ""),
+                    "startTime": _utc_naive_datetime_to_api_iso(row.get("start_time")),
+                    "endTime": _utc_naive_datetime_to_api_iso(row.get("end_time")),
                     "status": str(row.get("status") or ""),
                     "executeLog": str(row.get("execute_log") or ""),
                     "durationMs": row.get("duration_ms"),
-                    "gmtCreate": row.get("gmt_create").isoformat() if hasattr(row.get("gmt_create"), "isoformat") else str(row.get("gmt_create") or ""),
+                    "gmtCreate": gmt.isoformat(sep="T") if hasattr(gmt, "isoformat") else str(gmt or ""),
                 })
             return result
         finally:

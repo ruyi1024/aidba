@@ -58,6 +58,8 @@ export type SettingsMessageKey =
   | 'settings.email.smtpPort'
   | 'settings.email.from'
   | 'settings.email.password'
+  | 'settings.email.loadFailed'
+  | 'settings.email.verifying'
   | 'settings.model.presetAli'
   | 'settings.model.formNew'
   | 'settings.model.formEdit'
@@ -75,8 +77,15 @@ export type SettingsMessageKey =
   | 'settings.model.modelNamePhGeneric'
   | 'settings.model.modelNamePhQwen'
   | 'settings.model.modelNamePhOpenAI'
-  | 'settings.model.setDefault'
+  | 'settings.model.scenarioDefaults'
+  | 'settings.model.scenarioDefaultsDesc'
+  | 'settings.model.defaultWorkbench'
+  | 'settings.model.defaultSqlPerf'
+  | 'settings.model.selectScenarioModel'
+  | 'settings.model.saveScenarioDefaults'
+  | 'settings.model.savingScenarioDefaults'
   | 'settings.model.loadFailed'
+  | 'settings.model.verifying'
   | 'settings.model.confirmDelete'
   | 'settings.datasource.titleNew'
   | 'settings.datasource.titleEdit'
@@ -94,6 +103,7 @@ export type SettingsMessageKey =
   | 'settings.datasource.password'
   | 'settings.datasource.errRequired'
   | 'settings.datasource.errPasswordNew'
+  | 'settings.datasource.verifying'
   | 'settings.datasource.loadFailed'
   | 'settings.datasource.confirmDelete'
   | 'settings.datasource.emptyState'
@@ -125,6 +135,20 @@ export type SettingsMessageKey =
   | 'settings.task.triggered'
   | 'settings.task.loadFailed'
   | 'settings.task.confirmDelete'
+  | 'settings.task.logsTitle'
+  | 'settings.task.logsButton'
+  | 'settings.task.logsClose'
+  | 'settings.task.logsLoadFailed'
+  | 'settings.task.logsEmpty'
+  | 'settings.task.logColStart'
+  | 'settings.task.logColEnd'
+  | 'settings.task.logColStatus'
+  | 'settings.task.logColDuration'
+  | 'settings.task.logColDetail'
+  | 'settings.task.logStatusRunning'
+  | 'settings.task.logStatusSuccess'
+  | 'settings.task.logStatusFailed'
+  | 'settings.task.logStatusTimeout'
 
 export const SETTINGS_MESSAGES: Record<SettingsMessageKey, Record<SettingsLocale, string>> = {
   'settings.placeholder': {
@@ -134,8 +158,8 @@ export const SETTINGS_MESSAGES: Record<SettingsMessageKey, Record<SettingsLocale
   'settings.nav.user': { en: 'Users', zh: '用户' },
   'settings.nav.email': { en: 'Email', zh: '邮箱' },
   'settings.nav.model': { en: 'Models', zh: '模型' },
-  'settings.nav.datasource': { en: 'Data sources', zh: '数据源配置' },
-  'settings.nav.task': { en: 'Scheduled tasks', zh: '任务配置' },
+  'settings.nav.datasource': { en: 'Data sources', zh: '数据源' },
+  'settings.nav.task': { en: 'Scheduled tasks', zh: '定时任务' },
   'settings.common.save': { en: 'Save', zh: '保存' },
   'settings.common.saving': { en: 'Saving…', zh: '保存中…' },
   'settings.common.cancel': { en: 'Cancel', zh: '取消' },
@@ -199,6 +223,14 @@ export const SETTINGS_MESSAGES: Record<SettingsMessageKey, Record<SettingsLocale
   'settings.email.smtpPort': { en: 'SMTP port', zh: 'SMTP 端口' },
   'settings.email.from': { en: 'From address', zh: '发件邮箱' },
   'settings.email.password': { en: 'Password / app password', zh: '邮箱密码/授权码' },
+  'settings.email.loadFailed': {
+    en: 'Failed to load email settings',
+    zh: '加载邮箱配置失败',
+  },
+  'settings.email.verifying': {
+    en: 'Verifying SMTP connection…',
+    zh: '正在检测 SMTP 连接…',
+  },
   'settings.model.presetAli': { en: 'Alibaba Bailian', zh: '阿里百炼' },
   'settings.model.formNew': { en: 'Add model', zh: '新增模型' },
   'settings.model.formEdit': { en: 'Edit model', zh: '编辑模型' },
@@ -231,8 +263,39 @@ export const SETTINGS_MESSAGES: Record<SettingsMessageKey, Record<SettingsLocale
     en: 'e.g. gpt-4, deepseek-chat',
     zh: 'gpt-4 / deepseek-chat 等',
   },
-  'settings.model.setDefault': { en: 'Set as default model', zh: '设为默认模型' },
+  'settings.model.scenarioDefaults': {
+    en: 'Default models by feature',
+    zh: '场景默认模型',
+  },
+  'settings.model.scenarioDefaultsDesc': {
+    en: 'Each feature must use a model from the list below. Keys and URLs are configured per model record.',
+    zh: '两个功能必须各选一个已配置的模型；API 地址与密钥在下方模型列表中维护。',
+  },
+  'settings.model.defaultWorkbench': {
+    en: 'AI workbench',
+    zh: 'AI 工作台',
+  },
+  'settings.model.defaultSqlPerf': {
+    en: 'AI SQL performance',
+    zh: 'AI SQL 性能分析',
+  },
+  'settings.model.selectScenarioModel': {
+    en: 'Select a model',
+    zh: '请选择模型',
+  },
+  'settings.model.saveScenarioDefaults': {
+    en: 'Save scenario defaults',
+    zh: '保存场景默认',
+  },
+  'settings.model.savingScenarioDefaults': {
+    en: 'Saving…',
+    zh: '保存中…',
+  },
   'settings.model.loadFailed': { en: 'Failed to load models', zh: '加载模型列表失败' },
+  'settings.model.verifying': {
+    en: 'Validating model API…',
+    zh: '正在校验模型接口…',
+  },
   'settings.model.confirmDelete': {
     en: 'Delete model “{{name}}”?',
     zh: '确定删除模型「{{name}}」？',
@@ -273,6 +336,10 @@ export const SETTINGS_MESSAGES: Record<SettingsMessageKey, Record<SettingsLocale
   'settings.datasource.errPasswordNew': {
     en: 'Password is required when adding',
     zh: '新增时密码不能为空',
+  },
+  'settings.datasource.verifying': {
+    en: 'Testing database connection…',
+    zh: '正在检测数据库连接…',
   },
   'settings.datasource.loadFailed': {
     en: 'Failed to load data sources',
@@ -338,4 +405,24 @@ export const SETTINGS_MESSAGES: Record<SettingsMessageKey, Record<SettingsLocale
     en: 'Delete task “{{name}}”?',
     zh: '确定删除任务「{{name}}」？',
   },
+  'settings.task.logsTitle': {
+    en: 'Execution history — {{name}}',
+    zh: '执行记录 — {{name}}',
+  },
+  'settings.task.logsButton': { en: 'Execution log', zh: '执行记录' },
+  'settings.task.logsClose': { en: 'Close', zh: '关闭' },
+  'settings.task.logsLoadFailed': {
+    en: 'Failed to load execution log',
+    zh: '加载执行记录失败',
+  },
+  'settings.task.logsEmpty': { en: 'No records yet', zh: '暂无执行记录' },
+  'settings.task.logColStart': { en: 'Started', zh: '开始时间' },
+  'settings.task.logColEnd': { en: 'Ended', zh: '结束时间' },
+  'settings.task.logColStatus': { en: 'Status', zh: '状态' },
+  'settings.task.logColDuration': { en: 'Duration (ms)', zh: '耗时 (ms)' },
+  'settings.task.logColDetail': { en: 'Output / error', zh: '输出 / 错误' },
+  'settings.task.logStatusRunning': { en: 'Running', zh: '运行中' },
+  'settings.task.logStatusSuccess': { en: 'Success', zh: '成功' },
+  'settings.task.logStatusFailed': { en: 'Failed', zh: '失败' },
+  'settings.task.logStatusTimeout': { en: 'Timeout', zh: '超时' },
 }

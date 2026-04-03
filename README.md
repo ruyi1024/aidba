@@ -1,19 +1,33 @@
 # AIDBA
 
-**AI Database Administrator** — an intelligent workbench for natural-language database operations: chat with an LLM-powered agent, run read-only diagnostics, monitor metrics, and analyze SQL performance.
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Node](https://img.shields.io/badge/Node.js-18%2B-green.svg)](https://nodejs.org/)
 
-**[简体中文 README](README.zh.md)** · [Features](#features) · [Quick start](#quick-start) · [Configuration](#configuration)
+**AI Database Administrator** — a workbench for **natural-language MySQL operations**: streaming chat with a tool-aware SQL agent, read-only diagnostics, metrics views, and a structured SQL performance analysis pipeline.
+
+**[简体中文](README.zh.md)** · [Overview](#overview) · [Features](#features) · [Quick Start](#quick-start) · [Configuration](#configuration) · [API](#api-highlights)
+
+---
+
+## Overview
+
+AIDBA combines a **React** SPA, a **FastAPI + LangChain** backend, and **MySQL** for application metadata and (optionally) the same or other instances as query targets. LLM **provider URLs, API keys, and model IDs** are configured in the web UI (**Settings → Models**) and stored in the database—not in provider-specific `.env` variables. The API scheduler can run **cron / interval** jobs (e.g. metric collection) with **execution history** in the UI.
+
+For a longer product write-up (Chinese), see [**docs/PRODUCT.md**](docs/PRODUCT.md).
 
 ---
 
 ## Features
 
-- **AI chat (streaming)** — LangChain SQL Agent with MySQL tools (version, status, processlist, EXPLAIN, indexes, capacity, metrics, connection/session analysis, sensitive metadata, etc.)
-- **Workbench** — Split view: conversation + data/charts (tables from Markdown, metric trends)
-- **SQL performance** — Deterministic pipeline (schema → `information_schema` → EXPLAIN) + LLM synthesis with score & issue tags; optional persistence
-- **Multi-datasource** — Switch instances; credentials from app DB
-- **Settings** — Users, models, datasources, scheduled tasks (UI + APIs)
-- **i18n** — English / 中文 UI; replies follow user language where configured
+| | |
+|--|--|
+| **AI chat (SSE)** | LangChain SQL agent with MySQL tools: version, status, process list, `EXPLAIN`, indexes, capacity, metrics, connection/session analysis, sensitive metadata, and more. |
+| **Workbench** | Split layout: conversation plus extracted tables and charts (Markdown, metric trends). |
+| **SQL performance** | Deterministic pipeline: schema → `information_schema` → `EXPLAIN`, then LLM synthesis with scoring and issue tags; optional persistence. |
+| **Multi-datasource** | Switch instances; credentials managed in the app database (optional **Fernet** encryption via `ENCRYPTION_KEY`). |
+| **Settings** | Users, **email (SMTP)**, **LLM models & per-scenario defaults**, datasources, **scheduled tasks** (scripts under `app/api/task_scripts/`) **with execution logs**. |
+| **i18n** | English / 中文 UI; agent and SQL-performance copy can follow the configured locale. |
 
 ---
 
@@ -22,53 +36,51 @@
 ```
 React + TypeScript (Vite, Fluent UI)
               │
-              ▼ HTTP / SSE
+              ▼  HTTP / SSE
 FastAPI + LangChain (tool-calling SQL agent, streaming)
               │
               ▼
-MySQL (app metadata + optional target instances)
+MySQL (application schema + optional target instances)
 ```
-
-See [docs/PRODUCT.md](docs/PRODUCT.md) for a deeper product/architecture description (Chinese).
 
 ---
 
 ## Tech stack
 
-| Layer | Stack |
-|--------|--------|
-| Frontend | React 18, TypeScript, Vite, Fluent UI, React Router, MSAL (optional), React Markdown |
-| Backend | Python 3.10+, FastAPI, LangChain, LangChain Community, PyMySQL, SQLAlchemy |
-| AI | OpenAI-compatible API (e.g. DeepSeek); configurable via env / DB models |
+| Layer | Technologies |
+|--------|----------------|
+| **Frontend** | React 18, TypeScript, Vite, Fluent UI, React Router, MSAL (optional), React Markdown |
+| **Backend** | Python 3.10+, FastAPI, LangChain, LangChain Community, PyMySQL, SQLAlchemy |
+| **AI** | OpenAI-compatible HTTP APIs; **credentials and models** → **Settings → Models** + DB; `.env` only optional tuning (`LLM_TEMPERATURE`, `LLM_MAX_TOKENS`, proxy, timeout, etc.) |
 
 ---
 
 ## Prerequisites
 
-- **Node.js** 18+ (for the UI)
-- **Python** 3.10+ (for the API)
-- **MySQL** 5.7+ / 8.x for application data and target databases
+- **Node.js** 18+
+- **Python** 3.10+
+- **MySQL** 5.7+ / 8.x (application database and/or monitored targets)
 
 ---
 
 ## Quick start
 
-### 1. Database setup
+### 1. Database
 
-Create database (e.g. `aidba`) and run initialization scripts under [`scripts/`](scripts/) as needed for your deployment — for example:
+Create a database (e.g. `aidba`) and execute **in order**:
 
-- `scripts/users.sql` — users / auth
-- `scripts/datasource.sql`, `scripts/datasource_type.sql` — datasource registry
-- `scripts/config.sql` — LLM & app config tables (if used)
-- `scripts/sql_performance_record.sql`, `scripts/sensitive_meta.sql`, `scripts/mysql_metrics.sql`, etc.
+1. [`scripts/01_schema.sql`](scripts/01_schema.sql) — DDL  
+2. [`scripts/02_seed_data.sql`](scripts/02_seed_data.sql) — seed data (datasource types, LLM placeholders, `system_config`, etc.)
 
-Bootstrap admin (if empty), from `app/api`:
+Details: [`scripts/README.md`](scripts/README.md). Legacy single-table files under `scripts/` are stubs pointing at these two.
+
+Bootstrap the first admin if `users` is empty (`app/api`):
 
 ```bash
 python seed_admin_user.py
 ```
 
-(Default account is defined in that script — change after first login.)
+> Default credentials are defined in that script — **change the password after first login.**
 
 ### 2. Backend API
 
@@ -79,7 +91,7 @@ python -m venv venv
 # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
 cp .env.tpl .env
-# Edit .env: MYSQL_URI, DEEPSEEK_API_KEY (or your OpenAI-compatible endpoint), etc.
+# Edit .env (e.g. MYSQL_URI). Add LLM providers under Settings → Models; set scenario default models for Workbench and SQL performance.
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
@@ -91,11 +103,11 @@ Health check: `GET http://127.0.0.1:8000/health`
 cd app/ui
 npm install
 cp .env.tpl .env
-# Set VITE_API_ORIGIN to your API (e.g. http://127.0.0.1:8000) if not using the dev proxy
+# Set VITE_API_ORIGIN (e.g. http://127.0.0.1:8000) if you are not using the dev proxy
 npm run dev
 ```
 
-Production build (output configured for `app/api/www` in this repo):
+Production build (this repo targets `app/api/www`):
 
 ```bash
 npm run build
@@ -105,43 +117,43 @@ npm run build
 
 ## Configuration
 
-### Backend (`app/api/.env`)
+### Backend — `app/api/.env`
 
-| Variable | Description |
-|-----------|-------------|
+| Variable | Purpose |
+|----------|---------|
 | `MYSQL_URI` | SQLAlchemy URL, e.g. `mysql+pymysql://user:pass@host:3306/aidba` |
-| `DEEPSEEK_API_KEY` | API key for the default LLM provider |
-| `DEEPSEEK_MODEL` | Model name (e.g. `deepseek-chat`) |
-| `API_HOST` / `API_PORT` | Bind address (optional; uvicorn CLI overrides port) |
-| `LLM_PROXY` / `LLM_TIMEOUT` | Optional proxy and timeout |
-| `ENCRYPTION_KEY` | Optional Fernet key for encrypting stored datasource passwords |
+| `API_HOST` / `API_PORT` | Bind address (optional; CLI may override port) |
+| `LLM_TEMPERATURE` / `LLM_MAX_TOKENS` | Optional defaults for chat models |
+| `LLM_PROXY` / `LLM_TIMEOUT` | Optional outbound proxy and timeout for LLM HTTP |
+| `ENCRYPTION_KEY` | Optional Fernet key for encrypted datasource passwords |
 
-Copy from [app/api/.env.tpl](app/api/.env.tpl) and **never commit real secrets**.
+Template: [`app/api/.env.tpl`](app/api/.env.tpl) — **do not commit secrets.**
 
-### Frontend (`app/ui/.env`)
+### Frontend — `app/ui/.env`
 
-| Variable | Description |
-|-----------|-------------|
-| `VITE_API_ORIGIN` | API base URL (e.g. `http://127.0.0.1:8000`) |
-| `VITE_API_PROXY_TARGET` | Dev-server proxy target if `VITE_API_ORIGIN` is empty |
-| `VITE_CHAT_DEMO` | Set to `true` for offline demo chat (optional) |
-| `VITE_*` | MSAL / Azure storage keys if you use those features |
+| Variable | Purpose |
+|----------|---------|
+| `VITE_API_ORIGIN` | API origin (e.g. `http://127.0.0.1:8000`) |
+| `VITE_API_PROXY_TARGET` | Vite dev proxy target when `VITE_API_ORIGIN` is empty |
+| `VITE_CHAT_DEMO` | `true` for offline chat demo (optional) |
+| `VITE_*` | MSAL / Azure storage when those integrations are enabled |
 
-Template: [app/ui/.env.tpl](app/ui/.env.tpl)
+Template: [`app/ui/.env.tpl`](app/ui/.env.tpl)
 
 ---
 
 ## API highlights
 
-| Endpoint | Description |
-|----------|-------------|
+| Method & path | Description |
+|---------------|-------------|
 | `POST /api/v1/chat` | Non-streaming chat |
-| `POST /api/v1/chat/stream` | SSE streaming chat (`progress`, content chunks) |
+| `POST /api/v1/chat/stream` | SSE streaming (`progress`, content chunks) |
 | `POST /api/v1/chat/sql-performance-stream` | SQL performance analysis stream |
-| `GET /api/v1/datasources` | List datasources |
-| `GET /api/v1/sql-performance-records` | History of SQL performance runs |
+| `GET /api/v1/datasources` | List configured datasources |
+| `GET /api/v1/sql-performance-records` | SQL performance run history |
 
-Chat body typically includes `messages`, optional `datasource` (`name`, `host`, `port`, `database`), `progress`, `record_performance`. SQL performance stream accepts `sql`, `datasource`, `locale` (`en` | `zh`).
+Typical chat JSON: `messages`, optional `datasource` (`name`, `host`, `port`, `database`), `progress`, `record_performance`.  
+SQL performance stream: `sql`, `datasource`, `locale` (`en` \| `zh`).
 
 ---
 
@@ -150,30 +162,43 @@ Chat body typically includes `messages`, optional `datasource` (`name`, `host`, 
 ```
 aidba/
 ├── app/
-│   ├── api/          # FastAPI backend (LangChain agent, tools, pipelines)
-│   └── ui/           # React SPA
-├── website/          # Open-source landing site (Vite + React — see website/README.md)
-├── docs/             # Product & design notes
-├── scripts/          # SQL migrations / seeds
-├── LICENSE           # GPL-3.0
-├── README.md
-└── README.zh.md      # Chinese README
+│   ├── api/                 # FastAPI: agent, tools, scheduler, config APIs
+│   └── ui/                  # Main product SPA
+├── website/                 # Marketing site (Vite + React) — see website/README.md
+├── docs/                    # Product & design notes
+├── scripts/                 # 01_schema.sql, 02_seed_data.sql, …
+├── LICENSE                  # Apache-2.0
+├── README.md                # This file
+└── README.zh.md             # Chinese README
 ```
 
 ---
 
-## Brief intro (中文)
+## Documentation
 
-For the full Chinese documentation, see **[README.zh.md](README.zh.md)**. Product details: [docs/PRODUCT.md](docs/PRODUCT.md).
+| Resource | Description |
+|----------|-------------|
+| [README.zh.md](README.zh.md) | Chinese README |
+| [docs/PRODUCT.md](docs/PRODUCT.md) | Extended product / architecture (ZH) |
+| [website/README.md](website/README.md) | Open-source landing site |
+| [scripts/README.md](scripts/README.md) | Database init scripts |
+
+---
+
+## Security
+
+- Never commit `.env` files or production API keys.
+- Use `ENCRYPTION_KEY` when storing datasource passwords in shared environments.
+- Review tool permissions and datasource access for your org before exposing the API.
 
 ---
 
 ## License
 
-This project is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).
+This project is licensed under the [**Apache License 2.0**](LICENSE).
 
 ---
 
 ## Contributing
 
-Issues and pull requests are welcome. Please avoid committing `.env` files or real API keys.
+Issues and pull requests are welcome. Please keep commits free of credentials and follow the existing code style in touched files.

@@ -35,14 +35,20 @@ import {
   createScheduledTask,
   deleteModel,
   deleteScheduledTask,
+  fetchEmailConfig,
+  fetchLlmDefaults,
   fetchModels,
+  fetchScheduledTaskLogs,
   fetchScheduledTasks,
   fetchTaskScripts,
   runScheduledTask,
+  saveEmailConfig,
+  saveLlmDefaults,
   updateModel,
   updateScheduledTask,
   type ModelItem as ApiModelItem,
   type ScheduledTaskItem,
+  type ScheduledTaskLogItem,
 } from '../../services/configApi'
 import {
   createDatasource,
@@ -564,45 +570,141 @@ function EmailConfig() {
   const [smtpPort, setSmtpPort] = useState('465')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [hasPassword, setHasPassword] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(undefined)
+    try {
+      const cfg = await fetchEmailConfig()
+      setSmtpHost(cfg.smtpHost)
+      setSmtpPort(cfg.smtpPort || '465')
+      setEmail(cfg.email)
+      setHasPassword(cfg.hasPassword)
+      setPassword('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('settings.email.loadFailed'))
+    } finally {
+      setLoading(false)
+    }
+  }, [t])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  useEffect(() => {
+    if (!toastMessage) return
+    const timer = setTimeout(() => setToastMessage(null), 2500)
+    return () => clearTimeout(timer)
+  }, [toastMessage])
+
+  const handleSave = useCallback(async () => {
+    setSaving(true)
+    setError(undefined)
+    try {
+      const cfg = await saveEmailConfig({
+        smtpHost,
+        smtpPort: smtpPort.trim() || '465',
+        email,
+        password,
+      })
+      setHasPassword(cfg.hasPassword)
+      setPassword('')
+      setToastMessage(t('settings.common.saveSuccess'))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('settings.common.saveFailed'))
+    } finally {
+      setSaving(false)
+    }
+  }, [smtpHost, smtpPort, email, password, t])
+
   return (
-    <div className={styles.contentCard}>
-      <h2 className={styles.contentTitle}>{t('settings.email.title')}</h2>
-      <p className={styles.contentDesc}>{t('settings.email.desc')}</p>
-      <div className={styles.formRow}>
-        <Label className={styles.formLabel}>{t('settings.email.smtpHost')}</Label>
-        <Input
-          placeholder="smtp.example.com"
-          value={smtpHost}
-          onChange={(_, d) => setSmtpHost(d.value)}
-        />
+    <>
+      {toastMessage && (
+        <div className={styles.toast} role="status">
+          <CheckmarkCircle20Filled className={styles.toastIcon} />
+          {toastMessage}
+        </div>
+      )}
+      <div className={styles.contentCard}>
+        <h2 className={styles.contentTitle}>{t('settings.email.title')}</h2>
+        <p className={styles.contentDesc}>{t('settings.email.desc')}</p>
+        {error && (
+          <div
+            style={{
+              padding: '8px 12px',
+              marginBottom: '12px',
+              fontSize: '12px',
+              color: tokens.colorPaletteRedForeground1,
+              backgroundColor: tokens.colorPaletteRedBackground1,
+              borderRadius: '8px',
+            }}
+          >
+            {error}
+          </div>
+        )}
+        {loading ? (
+          <div style={{ padding: '48px', textAlign: 'center' }}>
+            <Spinner size="small" />
+          </div>
+        ) : (
+          <>
+            <div className={styles.formRow}>
+              <Label className={styles.formLabel}>{t('settings.email.smtpHost')}</Label>
+              <Input
+                placeholder="smtp.example.com"
+                value={smtpHost}
+                onChange={(_, d) => setSmtpHost(d.value)}
+              />
+            </div>
+            <div className={styles.formRow}>
+              <Label className={styles.formLabel}>{t('settings.email.smtpPort')}</Label>
+              <Input
+                placeholder="465"
+                value={smtpPort}
+                onChange={(_, d) => setSmtpPort(d.value)}
+              />
+            </div>
+            <div className={styles.formRow}>
+              <Label className={styles.formLabel}>{t('settings.email.from')}</Label>
+              <Input
+                placeholder="noreply@example.com"
+                value={email}
+                onChange={(_, d) => setEmail(d.value)}
+              />
+            </div>
+            <div className={styles.formRow}>
+              <Label className={styles.formLabel}>{t('settings.email.password')}</Label>
+              <Input
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(_, d) => setPassword(d.value)}
+              />
+              {hasPassword ? (
+                <p
+                  style={{
+                    margin: '4px 0 0',
+                    fontSize: '12px',
+                    color: tokens.colorNeutralForeground3,
+                  }}
+                >
+                  {t('settings.common.passwordKeep')}
+                </p>
+              ) : null}
+            </div>
+            <Button appearance="primary" onClick={handleSave} disabled={saving}>
+              {saving ? t('settings.email.verifying') : t('settings.common.save')}
+            </Button>
+          </>
+        )}
       </div>
-      <div className={styles.formRow}>
-        <Label className={styles.formLabel}>{t('settings.email.smtpPort')}</Label>
-        <Input
-          placeholder="465"
-          value={smtpPort}
-          onChange={(_, d) => setSmtpPort(d.value)}
-        />
-      </div>
-      <div className={styles.formRow}>
-        <Label className={styles.formLabel}>{t('settings.email.from')}</Label>
-        <Input
-          placeholder="noreply@example.com"
-          value={email}
-          onChange={(_, d) => setEmail(d.value)}
-        />
-      </div>
-      <div className={styles.formRow}>
-        <Label className={styles.formLabel}>{t('settings.email.password')}</Label>
-        <Input
-          type="password"
-          placeholder="••••••••"
-          value={password}
-          onChange={(_, d) => setPassword(d.value)}
-        />
-      </div>
-      <Button appearance="primary">{t('settings.common.save')}</Button>
-    </div>
+    </>
   )
 }
 
@@ -618,7 +720,6 @@ function ModelConfig() {
         apiBase: 'https://api.deepseek.com/v1',
         apiKey: '',
         modelName: 'deepseek-chat',
-        isDefault: true,
       },
       {
         id: '2',
@@ -626,7 +727,6 @@ function ModelConfig() {
         apiBase: 'https://api.openai.com/v1',
         apiKey: '',
         modelName: 'gpt-4',
-        isDefault: false,
       },
       {
         id: '3',
@@ -634,7 +734,6 @@ function ModelConfig() {
         apiBase: 'http://localhost:11434/v1',
         apiKey: '',
         modelName: 'llama3',
-        isDefault: false,
       },
       {
         id: '4',
@@ -642,7 +741,6 @@ function ModelConfig() {
         apiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
         apiKey: '',
         modelName: 'qwen-turbo',
-        isDefault: false,
       },
     ]
   }, [t])
@@ -650,6 +748,9 @@ function ModelConfig() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
+  const [savingDefaults, setSavingDefaults] = useState(false)
+  const [defaultWorkbenchId, setDefaultWorkbenchId] = useState('')
+  const [defaultSqlPerfId, setDefaultSqlPerfId] = useState('')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [form, setForm] = useState<Partial<ModelItem>>({})
@@ -661,8 +762,16 @@ function ModelConfig() {
     setLoading(true)
     setError(undefined)
     try {
-      const list = await fetchModels()
+      const [list, defaults] = await Promise.all([fetchModels(), fetchLlmDefaults()])
       setModels(list)
+      let wb = defaults.workbenchModelId ?? ''
+      let sp = defaults.sqlPerformanceModelId ?? ''
+      if (list.length > 0) {
+        if (!wb) wb = list[0].id
+        if (!sp) sp = list[0].id
+      }
+      setDefaultWorkbenchId(wb)
+      setDefaultSqlPerfId(sp)
       setSelectedId((prev) => (prev && list.some((m) => m.id === prev) ? prev : list[0]?.id ?? null))
     } catch (e) {
       setError(e instanceof Error ? e.message : t('settings.model.loadFailed'))
@@ -683,7 +792,6 @@ function ModelConfig() {
         apiBase: selected.apiBase,
         apiKey: selected.apiKey,
         modelName: selected.modelName,
-        isDefault: selected.isDefault,
       })
     } else if (isNew) {
       setForm({
@@ -691,7 +799,6 @@ function ModelConfig() {
         apiBase: '',
         apiKey: '',
         modelName: '',
-        isDefault: false,
       })
     } else {
       setForm({})
@@ -709,12 +816,8 @@ function ModelConfig() {
           apiBase: form.apiBase.trim(),
           apiKey: form.apiKey ?? '',
           modelName: form.modelName.trim(),
-          isDefault: form.isDefault ?? false,
         })
-        setModels((prev) => {
-          const next = form.isDefault ? prev.map((m) => ({ ...m, isDefault: false })) : prev
-          return [...next, created]
-        })
+        setModels((prev) => [...prev, created])
         setSelectedId(created.id)
         setToastMessage(t('settings.common.saveSuccess'))
       } else if (selected) {
@@ -723,13 +826,8 @@ function ModelConfig() {
           apiBase: form.apiBase!.trim(),
           apiKey: form.apiKey ?? '',
           modelName: form.modelName!.trim(),
-          isDefault: form.isDefault ?? false,
         })
-        setModels((prev) =>
-          prev.map((m) =>
-            m.id === selected.id ? updated : form.isDefault ? { ...m, isDefault: false } : m
-          )
-        )
+        setModels((prev) => prev.map((m) => (m.id === selected.id ? updated : m)))
         setSelectedId(updated.id)
         setToastMessage(t('settings.common.saveSuccess'))
       }
@@ -739,6 +837,24 @@ function ModelConfig() {
       setSaving(false)
     }
   }, [form, isNew, selected, t])
+
+  const handleSaveScenarioDefaults = useCallback(async () => {
+    setSavingDefaults(true)
+    setError(undefined)
+    try {
+      const saved = await saveLlmDefaults({
+        workbenchModelId: defaultWorkbenchId,
+        sqlPerformanceModelId: defaultSqlPerfId,
+      })
+      setDefaultWorkbenchId(saved.workbenchModelId ?? '')
+      setDefaultSqlPerfId(saved.sqlPerformanceModelId ?? '')
+      setToastMessage(t('settings.common.saveSuccess'))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('settings.common.saveFailed'))
+    } finally {
+      setSavingDefaults(false)
+    }
+  }, [defaultWorkbenchId, defaultSqlPerfId, t])
 
   const handleDelete = useCallback(async () => {
     if (!selected || isNew) return
@@ -782,6 +898,80 @@ function ModelConfig() {
         {toastMessage}
       </div>
     )}
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: '420px' }}>
+      {!loading && (
+        <div className={styles.contentCard} style={{ marginBottom: '16px', flexShrink: 0 }}>
+          <h3 className={styles.contentTitle} style={{ fontSize: '16px', marginTop: 0 }}>
+            {t('settings.model.scenarioDefaults')}
+          </h3>
+          <p className={styles.contentDesc} style={{ marginBottom: '16px' }}>
+            {t('settings.model.scenarioDefaultsDesc')}
+          </p>
+          <div className={styles.formRow}>
+            <Label className={styles.formLabel}>{t('settings.model.defaultWorkbench')}</Label>
+            <Dropdown
+              placeholder={t('settings.model.selectScenarioModel')}
+              value={
+                defaultWorkbenchId
+                  ? `${models.find((m) => m.id === defaultWorkbenchId)?.name ?? ''} · ${
+                      models.find((m) => m.id === defaultWorkbenchId)?.modelName ?? ''
+                    }`.trim() || defaultWorkbenchId
+                  : t('settings.model.selectScenarioModel')
+              }
+              selectedOptions={defaultWorkbenchId ? [defaultWorkbenchId] : []}
+              onOptionSelect={(_, d) =>
+                setDefaultWorkbenchId(String(d.optionValue ?? ''))
+              }
+              disabled={savingDefaults || models.length === 0}
+              style={{ minWidth: '240px' }}
+            >
+              {models.map((m) => (
+                <Option key={m.id} value={m.id} text={`${m.name} · ${m.modelName}`}>
+                  {m.name} · {m.modelName}
+                </Option>
+              ))}
+            </Dropdown>
+          </div>
+          <div className={styles.formRow}>
+            <Label className={styles.formLabel}>{t('settings.model.defaultSqlPerf')}</Label>
+            <Dropdown
+              placeholder={t('settings.model.selectScenarioModel')}
+              value={
+                defaultSqlPerfId
+                  ? `${models.find((m) => m.id === defaultSqlPerfId)?.name ?? ''} · ${
+                      models.find((m) => m.id === defaultSqlPerfId)?.modelName ?? ''
+                    }`.trim() || defaultSqlPerfId
+                  : t('settings.model.selectScenarioModel')
+              }
+              selectedOptions={defaultSqlPerfId ? [defaultSqlPerfId] : []}
+              onOptionSelect={(_, d) => setDefaultSqlPerfId(String(d.optionValue ?? ''))}
+              disabled={savingDefaults || models.length === 0}
+              style={{ minWidth: '240px' }}
+            >
+              {models.map((m) => (
+                <Option key={m.id} value={m.id} text={`${m.name} · ${m.modelName}`}>
+                  {m.name} · {m.modelName}
+                </Option>
+              ))}
+            </Dropdown>
+          </div>
+          <Button
+            appearance="primary"
+            onClick={handleSaveScenarioDefaults}
+            disabled={
+              savingDefaults ||
+              models.length === 0 ||
+              !defaultWorkbenchId ||
+              !defaultSqlPerfId
+            }
+            style={{ marginTop: '8px' }}
+          >
+            {savingDefaults
+              ? t('settings.model.savingScenarioDefaults')
+              : t('settings.model.saveScenarioDefaults')}
+          </Button>
+        </div>
+      )}
     <div className={styles.modelLayout}>
       <div className={styles.modelList}>
         <div className={styles.modelListHeader}>
@@ -811,11 +1001,6 @@ function ModelConfig() {
             <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {m.name}
             </span>
-            {m.isDefault && (
-              <span style={{ fontSize: '10px', color: tokens.colorNeutralForeground3 }}>
-                {t('settings.common.default')}
-              </span>
-            )}
           </div>
         ))}
         <Button
@@ -870,16 +1055,9 @@ function ModelConfig() {
                 onChange={(_, d) => setForm((f) => ({ ...f, modelName: d.value }))}
               />
             </div>
-            <div className={styles.formRow}>
-              <Checkbox
-                label={t('settings.model.setDefault')}
-                checked={form.isDefault ?? false}
-                onChange={(_, d) => setForm((f) => ({ ...f, isDefault: d.checked === true }))}
-              />
-            </div>
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
               <Button appearance="primary" onClick={handleSave} disabled={saving}>
-                {saving ? t('settings.common.saving') : t('settings.common.save')}
+                {saving ? t('settings.model.verifying') : t('settings.common.save')}
               </Button>
               {selected && !isNew && (
                 <Button appearance="secondary" onClick={handleDelete} disabled={saving}>
@@ -897,6 +1075,7 @@ function ModelConfig() {
           <div className={styles.placeholder}>{t('settings.model.placeholderSelect')}</div>
         )}
       </div>
+    </div>
     </div>
     </>
   )
@@ -1195,7 +1374,7 @@ function DataSourceConfig() {
               </div>
               <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
                 <Button appearance="primary" onClick={handleSave} disabled={saving}>
-                  {saving ? t('settings.common.saving') : t('settings.common.save')}
+                  {saving ? t('settings.datasource.verifying') : t('settings.common.save')}
                 </Button>
                 {selected && !isNew && (
                   <Button appearance="secondary" onClick={handleDelete} disabled={saving}>
@@ -1226,7 +1405,7 @@ function DataSourceConfig() {
 
 function TaskConfig() {
   const styles = useStyles()
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
 
   const scheduleOptions = useMemo(
     () =>
@@ -1244,6 +1423,10 @@ function TaskConfig() {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [form, setForm] = useState<Partial<ScheduledTaskItem>>({})
+  const [logsDialogOpen, setLogsDialogOpen] = useState(false)
+  const [taskLogs, setTaskLogs] = useState<ScheduledTaskLogItem[]>([])
+  const [logsLoading, setLogsLoading] = useState(false)
+  const [logsError, setLogsError] = useState<string>()
 
   const selected = selectedId ? tasks.find((t) => t.id === selectedId) : null
   const isNew = selectedId === 'new'
@@ -1388,6 +1571,52 @@ function TaskConfig() {
       setError(e instanceof Error ? e.message : t('settings.common.executeFailed'))
     } finally {
       setRunning(false)
+    }
+  }, [selected, isNew, t])
+
+  const formatLogDateTime = useCallback(
+    (iso: string) => {
+      if (!iso) return '—'
+      const ms = Date.parse(iso)
+      if (Number.isNaN(ms)) return iso
+      return new Date(ms).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', {
+        hour12: false,
+      })
+    },
+    [locale]
+  )
+
+  const taskLogStatusLabel = useCallback(
+    (status: string) => {
+      switch (status) {
+        case 'running':
+          return t('settings.task.logStatusRunning')
+        case 'success':
+          return t('settings.task.logStatusSuccess')
+        case 'failed':
+          return t('settings.task.logStatusFailed')
+        case 'timeout':
+          return t('settings.task.logStatusTimeout')
+        default:
+          return status || '—'
+      }
+    },
+    [t]
+  )
+
+  const openTaskLogsDialog = useCallback(async () => {
+    if (!selected || isNew) return
+    setLogsDialogOpen(true)
+    setLogsLoading(true)
+    setLogsError(undefined)
+    setTaskLogs([])
+    try {
+      const rows = await fetchScheduledTaskLogs(selected.id)
+      setTaskLogs(rows)
+    } catch (e) {
+      setLogsError(e instanceof Error ? e.message : t('settings.task.logsLoadFailed'))
+    } finally {
+      setLogsLoading(false)
     }
   }, [selected, isNew, t])
 
@@ -1578,6 +1807,9 @@ function TaskConfig() {
                     <Button appearance="secondary" onClick={handleDelete} disabled={saving}>
                       {t('settings.common.delete')}
                     </Button>
+                    <Button appearance="secondary" onClick={openTaskLogsDialog} disabled={saving}>
+                      {t('settings.task.logsButton')}
+                    </Button>
                   </>
                 )}
               </div>
@@ -1598,6 +1830,105 @@ function TaskConfig() {
           )}
         </div>
       </div>
+
+      <Dialog
+        open={logsDialogOpen}
+        onOpenChange={(_, data) => {
+          setLogsDialogOpen(data.open)
+          if (!data.open) {
+            setTaskLogs([])
+            setLogsError(undefined)
+          }
+        }}
+        modalType="modal"
+      >
+        <DialogSurface style={{ maxWidth: '920px', width: 'min(920px, 94vw)' }}>
+          <DialogBody>
+            <DialogTitle>
+              {selected && !isNew
+                ? formatMessage(t('settings.task.logsTitle'), { name: selected.name })
+                : t('settings.task.logsButton')}
+            </DialogTitle>
+            <DialogContent>
+              {logsError && (
+                <div
+                  style={{
+                    marginBottom: '12px',
+                    padding: '8px 12px',
+                    fontSize: '12px',
+                    color: tokens.colorPaletteRedForeground1,
+                    backgroundColor: tokens.colorPaletteRedBackground1,
+                    borderRadius: '8px',
+                  }}
+                >
+                  {logsError}
+                </div>
+              )}
+              {logsLoading ? (
+                <div style={{ padding: '32px', textAlign: 'center' }}>
+                  <Spinner size="small" />
+                </div>
+              ) : taskLogs.length === 0 ? (
+                <div className={styles.placeholder} style={{ padding: '24px' }}>
+                  {t('settings.task.logsEmpty')}
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto', maxHeight: 'min(420px, 55vh)', overflowY: 'auto' }}>
+                  <table className={styles.userTable}>
+                    <thead>
+                      <tr>
+                        <th className={styles.userTableTh}>{t('settings.task.logColStart')}</th>
+                        <th className={styles.userTableTh}>{t('settings.task.logColEnd')}</th>
+                        <th className={styles.userTableTh}>{t('settings.task.logColStatus')}</th>
+                        <th className={styles.userTableTh}>{t('settings.task.logColDuration')}</th>
+                        <th className={styles.userTableTh}>{t('settings.task.logColDetail')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {taskLogs.map((row) => (
+                        <tr key={row.id}>
+                          <td className={styles.userTableTd}>{formatLogDateTime(row.startTime)}</td>
+                          <td className={styles.userTableTd}>{formatLogDateTime(row.endTime)}</td>
+                          <td className={styles.userTableTd}>{taskLogStatusLabel(row.status)}</td>
+                          <td className={styles.userTableTd}>
+                            {row.durationMs != null ? String(row.durationMs) : '—'}
+                          </td>
+                          <td
+                            className={styles.userTableTd}
+                            style={{
+                              maxWidth: '280px',
+                              fontSize: '12px',
+                              verticalAlign: 'top',
+                            }}
+                          >
+                            <pre
+                              style={{
+                                margin: 0,
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                fontFamily: 'var(--fontFamilyMonospace, Consolas, monospace)',
+                                maxHeight: '120px',
+                                overflow: 'auto',
+                              }}
+                            >
+                              {row.executeLog || '—'}
+                            </pre>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button appearance="secondary" onClick={() => setLogsDialogOpen(false)}>
+                {t('settings.task.logsClose')}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
     </>
   )
 }

@@ -37,7 +37,7 @@ def get_mysql_metrics_schema() -> str:
                 (settings.mysql_database,),
             )
             if not cur.fetchone():
-                return "本地数据库未找到 mysql_metrics 表，请先执行 scripts/mysql_metrics.sql 建表并配置 MySQL 指标采集定时任务。"
+                return "本地数据库未找到 mysql_metrics 表，请先执行 scripts/01_schema.sql 建表并配置 MySQL 指标采集定时任务。"
 
             cur.execute(
                 """

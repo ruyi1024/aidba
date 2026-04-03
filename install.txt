@@ -1,6 +1,6 @@
 一、后端：
 数据库初始化（含 users 表）：
-在 ai_dba 库执行 scripts/users.sql。若 users 表为空，可运行 python seed_admin_user.py 创建初始管理员 admin/admin888。
+在 ai_dba 库依次执行 scripts/01_schema.sql、scripts/02_seed_data.sql。若 users 表为空，可运行 python seed_admin_user.py 创建初始管理员 admin/admin888。
 
 API服务部署：
 (venv) PS D:\langchain\ai-dba\app\api> python -m venv venv            
@@ -13,3 +13,7 @@ PS D:\langchain\ai-dba\app\api> .\venv\Scripts\Activate.ps1
 二、前端UI：
 npm install
 npm run dev
+
+本地
+D:\langchain\aidba\app\api>python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
